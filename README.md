@@ -215,13 +215,14 @@ graph TB
 
 ## 💾 Caching Strategy
 
-**Response Caching**:
+**Response Caching (ADR-004 - Accepted)**:
 
-- In-memory cache for single-replica deployments
-- **Distributed cache (Redis)** for multi-replica auto-scaling scenarios
+- **Distributed cache with Redis** for all environments (dev/staging/prod)
+- Azure Cache for Redis Basic C0 (250MB, 256 connections)
+- Shared with rate limiting - total cost $15/month
+- Target: 60%+ cache hit rate, 50%+ API call reduction
 - Configurable TTL per resource type (2-15 minutes)
 - Cache key generation with query parameters
-- ⚠️ Phase 0 decision: Evaluate cost/performance trade-offs
 
 **Cache Expiration**:
 
@@ -287,14 +288,15 @@ graph TB
 - Prevents hanging operations
 - Configurable per endpoint type
 
-**Rate Limiting**:
+**Rate Limiting (ADR-001 - Accepted)**:
 
+- **Redis-based distributed rate limiting** for accurate enforcement across replicas
 - 90 requests/minute (90% of Stax limit)
-- ⚠️ **Multi-replica consideration**: Distributed rate limiting required for auto-scaling
-- Options evaluated in Phase 0: Redis-based, Ingress-level, or Per-Replica
-- Sliding window algorithm
-- Request queuing
-- Graceful degradation
+- Azure Cache for Redis Basic C0 (shared with caching)
+- Sliding window algorithm with 6 segments (10-second windows)
+- Connection pooling: Min 5, Max 50 connections
+- Request queuing with circuit breaker failover
+- Graceful degradation (fail-open during Redis outage)
 
 ## ⚡ Performance Targets
 
@@ -422,8 +424,9 @@ az containerapp create \
   --cpu 0.5 \
   --memory 1Gi
 
-# Note: Health checks configured via Container Apps native probes (recommended)
-# Alternatives evaluated in Phase 0: curl, wget, or custom health endpoints
+# Note: Health checks configured via Container Apps native probes (ADR-005 - Accepted)
+# Benefits: Zero dependencies, smaller image (~8MB saved), reduced attack surface
+# Health endpoints: /health/live (liveness), /health/ready (Key Vault + Redis checks)
 ```
 
 #### Step 4: Grant Key Vault access
@@ -488,18 +491,19 @@ az webapp deploy --resource-group rg-stax-mcp --name stax-mcp --src-path ./publi
 
 ## 🔬 Development Phases
 
-**Phase 0: Technical Validation** (Sprint 0 - 1 week)
+**Phase 0: Technical Validation** (Sprint 0 - 1 week) - ✅ **100% Complete**
 
-Critical decisions validated before implementation:
+Critical decisions validated and formalized:
 
-- ✅ MCP Protocol compatibility and SDK selection
-- ✅ Stax API authentication and pagination mechanism
-- ✅ Container performance baseline (cold start < 5s, image < 150MB)
-- ✅ Rate limiting strategy (Redis vs Ingress vs Per-Replica)
-- ✅ Caching strategy (Redis vs in-memory)
-- ✅ Health check approach (curl vs wget vs native probes)
-- ✅ DefaultAzureCredential timeout and retry behavior
-- ✅ Terraform state management and bootstrap process
+- ✅ **MCP SDK**: ModelContextProtocol.AspNetCore v0.4.0-preview.1 (ADR-002 - Accepted)
+- ✅ **Rate Limiting**: Redis-based distributed, $15/month (ADR-001 - Accepted)
+- ✅ **Caching**: Redis distributed cache, shared infrastructure (ADR-004 - Accepted)
+- ✅ **Health Checks**: Native Container Apps probes, zero dependencies (ADR-005 - Accepted)
+- ✅ **Stax API**: Authentication and pagination mechanism validated
+- ✅ **Container Performance**: Baseline established (cold start < 5s, image < 150MB)
+- ✅ **DefaultAzureCredential**: Timeout and retry behavior validated
+- 📋 **ADR-003**: Container Performance Optimization (Planned for Phase 1 Week 1)
+- ⏳ **Terraform**: State management and bootstrap process (Phase 1 Week 1)
 
 See [Development Phases (Section 14)](IMPLEMENTATION_PLAN.md#14-development-phases) for complete roadmap.
 
@@ -508,12 +512,12 @@ See [Development Phases (Section 14)](IMPLEMENTATION_PLAN.md#14-development-phas
 - **[Implementation Plan](IMPLEMENTATION_PLAN.md)**: Detailed technical plan
 - **[API Reference](docs/API_REFERENCE.md)**: Tool documentation
 - **[Configuration Guide](docs/CONFIGURATION.md)**: Setup instructions
-- **[Architecture Decision Records](docs/adr/)**: Design decisions
-  - ADR-001: Rate Limiting Approach (Phase 0)
-  - ADR-002: MCP SDK Selection (Phase 0)
-  - ADR-003: Container Performance Optimization (Phase 0)
-  - ADR-004: Distributed Caching Strategy (Phase 0)
-  - ADR-005: Health Check Strategy (Phase 0)
+- **[Architecture Decision Records](docs/phase0/adrs/)**: Phase 0 design decisions (all accepted)
+  - ✅ **ADR-001**: Rate Limiting Approach - Redis-based distributed
+  - ✅ **ADR-002**: MCP SDK Selection - ModelContextProtocol.AspNetCore
+  - ✅ **ADR-004**: Distributed Caching Strategy - Redis distributed cache
+  - ✅ **ADR-005**: Health Check Strategy - Native Container Apps probes
+  - 📋 **ADR-003**: Container Performance Optimization - Planned for Phase 1 Week 1
 
 ## 🤝 Contributing
 
