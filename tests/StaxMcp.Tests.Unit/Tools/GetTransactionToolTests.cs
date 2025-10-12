@@ -47,7 +47,7 @@ public class GetTransactionToolTests
                 LastName = "Doe",
                 Email = "john.doe@example.com"
             },
-            Method = new PaymentMethod
+            PaymentMethod = new TransactionPaymentMethod
             {
                 Type = "card",
                 CardType = "visa",

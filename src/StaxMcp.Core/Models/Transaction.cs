@@ -40,8 +40,8 @@ public sealed class Transaction
     /// <summary>
     /// Payment method information.
     /// </summary>
-    [JsonPropertyName("method")]
-    public PaymentMethod? Method { get; init; }
+    [JsonPropertyName("payment_method")]
+    public TransactionPaymentMethod? PaymentMethod { get; init; }
 
     /// <summary>
     /// Transaction metadata.
@@ -69,9 +69,9 @@ public sealed class CustomerInfo
 }
 
 /// <summary>
-/// Payment method information.
+/// Payment method information for a transaction.
 /// </summary>
-public sealed class PaymentMethod
+public sealed class TransactionPaymentMethod
 {
     [JsonPropertyName("method")]
     public string? Type { get; init; }

@@ -502,11 +502,11 @@ public sealed class ListTransactionsToolTests
                     LastName = $"{i}",
                     Email = $"customer{i}@example.com"
                 },
-                Method = new PaymentMethod
+                PaymentMethod = new TransactionPaymentMethod
                 {
                     Type = "card",
                     CardType = "visa",
-                    LastFour = $"{1000 + i}"
+                    LastFour = "4242"
                 }
             });
         }
