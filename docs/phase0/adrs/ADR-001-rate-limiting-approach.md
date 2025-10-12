@@ -21,12 +21,14 @@ The Stax MCP Server must enforce rate limiting to comply with Stax API's limit o
 #### Option 1: Per-Replica In-Memory Rate Limiting
 
 **Pros:**
+
 - No external dependencies
 - Zero infrastructure cost
 - Lowest latency (<1ms)
 - Simple implementation with ASP.NET Core built-in middleware
 
 **Cons:**
+
 - Inaccurate with multiple replicas (N replicas = N  90 req/min effective limit)
 - Risk of violating Stax API limits during scale-out
 - Only suitable for single-replica deployments
@@ -36,12 +38,14 @@ The Stax MCP Server must enforce rate limiting to comply with Stax API's limit o
 #### Option 2: Redis-Based Distributed Rate Limiting
 
 **Pros:**
+
 - Accurate across all replicas
 - Centralized enforcement
 - Low latency (~2-5ms per check)
 - Supports advanced patterns (sliding window, token bucket)
 
 **Cons:**
+
 - Adds Redis dependency
 - Infrastructure cost for Basic tier
 - Additional operational complexity
@@ -52,12 +56,14 @@ The Stax MCP Server must enforce rate limiting to comply with Stax API's limit o
 #### Option 3: Ingress-Level Rate Limiting (Azure Front Door/APIM)
 
 **Pros:**
+
 - Centralized enforcement before traffic reaches containers
 - No application code changes needed
 - Built-in DDoS protection
 - Advanced routing and caching capabilities
 
 **Cons:**
+
 - Significantly higher cost
 - Less granular control (per-IP vs per-user)
 - Cannot differentiate between MCP tools or operations
@@ -100,6 +106,7 @@ else
 `
 
 **Production Configuration:**
+
 - Redis: Azure Cache for Redis Basic C0 (250MB, 256 connections)
 - Rate Limit: 90 requests per minute (sliding window)
 - Segments: 6 (10-second windows)
@@ -109,18 +116,18 @@ else
 
 ### Positive
 
--  Accurate rate limiting across all replicas
--  Prevents Stax API HTTP 429 errors
--  Supports future per-customer rate limiting
--  Low latency overhead (~2-5ms)
--  Development environment remains simple (no Redis required)
+- Accurate rate limiting across all replicas
+- Prevents Stax API HTTP 429 errors
+- Supports future per-customer rate limiting
+- Low latency overhead (~2-5ms)
+- Development environment remains simple (no Redis required)
 
 ### Negative
 
--  Adds Redis dependency to production environment
--  Additional $15/month infrastructure cost
--  Requires monitoring Redis health and connection pool
--  Failover scenarios need graceful degradation (fail-open vs fail-closed decision needed)
+- Adds Redis dependency to production environment
+- Additional $15/month infrastructure cost
+- Requires monitoring Redis health and connection pool
+- Failover scenarios need graceful degradation (fail-open vs fail-closed decision needed)
 
 ### Risks & Mitigations
 
@@ -140,6 +147,7 @@ else
 ## Alternative for Future Consideration
 
 If cost becomes a concern or scale increases significantly, revisit **Azure API Management** which provides:
+
 - Built-in rate limiting policies
 - API versioning and transformation
 - Developer portal and API documentation

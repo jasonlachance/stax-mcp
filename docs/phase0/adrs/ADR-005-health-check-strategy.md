@@ -28,11 +28,13 @@ HEALTHCHECK CMD curl -f http://localhost:8080/health || exit 1
 ```
 
 **Pros:**
+
 - Standard approach
 - Works with any HTTP endpoint
 - Familiar tooling
 
 **Cons:**
+
 - Increases image size (~5-10MB)
 - Adds attack surface
 - Unnecessary for Container Apps
@@ -60,12 +62,14 @@ probes:
 ```
 
 **Pros:**
+
 - No additional dependencies
 - Smaller container image
 - Native orchestrator integration
 - More configuration options
 
 **Cons:**
+
 - Cannot test locally with `docker run`
 - Requires orchestrator configuration
 
@@ -76,10 +80,12 @@ probes:
 Build minimal Go/Rust health check binary:
 
 **Pros:**
+
 - Minimal size (~2MB)
 - Fast execution
 
 **Cons:**
+
 - Additional build complexity
 - Maintenance overhead
 - Unnecessary for simple HTTP checks
@@ -98,11 +104,13 @@ Build minimal Go/Rust health check binary:
 ### Health Endpoint Design
 
 **Liveness Probe:** `/health/live`
+
 - Checks if application is responsive
 - Always returns 200 OK unless deadlocked
 - No dependency checks
 
 **Readiness Probe:** `/health/ready`
+
 - Checks Key Vault connectivity
 - Checks Redis connectivity (if enabled)
 - Returns 503 if dependencies unhealthy
@@ -129,18 +137,21 @@ app.MapHealthChecks("/health/ready", new HealthCheckOptions
 ## Consequences
 
 ### Positive
--  Smallest possible container image
--  Reduced security surface
--  Native orchestrator features
--  Separation of liveness vs readiness
+
+- Smallest possible container image
+- Reduced security surface
+- Native orchestrator features
+- Separation of liveness vs readiness
 
 ### Negative
--  Cannot test HEALTHCHECK locally with plain Docker
--  Must use Container Apps for full validation
+
+- Cannot test HEALTHCHECK locally with plain Docker
+- Must use Container Apps for full validation
 
 ### Mitigations
 
 For local testing:
+
 ```bash
 # Test health endpoints manually
 curl http://localhost:8080/health/live

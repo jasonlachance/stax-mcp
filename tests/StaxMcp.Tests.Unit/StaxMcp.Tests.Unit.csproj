@@ -1,0 +1,31 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <TargetFramework>net8.0</TargetFramework>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+
+    <IsPackable>false</IsPackable>
+    <IsTestProject>true</IsTestProject>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <PackageReference Include="coverlet.collector" Version="6.0.0" />
+    <PackageReference Include="Microsoft.NET.Test.Sdk" Version="17.8.0" />
+    <!-- Use latest versions to match transitive dependencies from Microsoft.AspNetCore.Mvc.Testing -->
+    <PackageReference Include="Microsoft.Extensions.Caching.Abstractions" Version="9.0.0" />
+    <PackageReference Include="Microsoft.Extensions.Logging.Abstractions" Version="9.0.0" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <Using Include="Xunit" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\..\src\StaxMcp.Api\StaxMcp.Api.csproj" />
+    <ProjectReference Include="..\..\src\StaxMcp.Core\StaxMcp.Core.csproj" />
+    <ProjectReference Include="..\..\src\StaxMcp.Infrastructure\StaxMcp.Infrastructure.csproj" />
+    <ProjectReference Include="..\..\src\StaxMcp.Tools\StaxMcp.Tools.csproj" />
+  </ItemGroup>
+
+</Project>

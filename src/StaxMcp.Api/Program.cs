@@ -1,0 +1,211 @@
+using StaxMcp.Api.HealthChecks;
+using StaxMcp.Core.Configuration;
+using StaxMcp.Infrastructure.Configuration;
+using StaxMcp.Infrastructure.Clients;
+using StaxMcp.Infrastructure.Observability;
+using StaxMcp.Infrastructure.Resilience;
+using StaxMcp.Infrastructure.RateLimiting;
+using OpenTelemetry.Resources;
+using OpenTelemetry.Trace;
+using OpenTelemetry.Metrics;
+using Azure.Monitor.OpenTelemetry.Exporter;
+using Microsoft.Extensions.Options;
+using ModelContextProtocol;
+
+var builder = WebApplication.CreateBuilder(args);
+
+// Configure OpenTelemetry
+var appInsightsConnection = builder.Configuration["ApplicationInsights:ConnectionString"];
+
+builder.Services.AddOpenTelemetry()
+    .ConfigureResource(resource => OpenTelemetryConfiguration.ConfigureResource())
+    .WithTracing(tracing =>
+    {
+        tracing
+            .AddAspNetCoreInstrumentation()
+            .AddHttpClientInstrumentation()
+            .AddSource(OpenTelemetryConfiguration.ServiceName)
+            .SetSampler(new TraceIdRatioBasedSampler(OpenTelemetryConfiguration.GetTraceSamplingRatio()));
+
+        // Add Azure Monitor exporter if connection string is configured
+        if (!string.IsNullOrWhiteSpace(appInsightsConnection))
+        {
+            tracing.AddAzureMonitorTraceExporter(options =>
+            {
+                options.ConnectionString = appInsightsConnection;
+            });
+        }
+        else
+        {
+            // Use console exporter for development
+            tracing.AddConsoleExporter();
+        }
+    })
+    .WithMetrics(metrics =>
+    {
+        metrics
+            .AddAspNetCoreInstrumentation()
+            .AddHttpClientInstrumentation();
+
+        // Add Azure Monitor exporter if connection string is configured
+        if (!string.IsNullOrWhiteSpace(appInsightsConnection))
+        {
+            metrics.AddAzureMonitorMetricExporter(options =>
+            {
+                options.ConnectionString = appInsightsConnection;
+            });
+        }
+        else
+        {
+            // Use console exporter for development
+            metrics.AddConsoleExporter();
+        }
+    });
+
+// Configure memory cache for secret caching
+builder.Services.AddMemoryCache(options =>
+{
+    options.SizeLimit = 100; // Limit cache size
+});
+
+// Configure distributed caching (Redis)
+var redisConnection = builder.Configuration["Redis:ConnectionString"];
+if (!string.IsNullOrWhiteSpace(redisConnection))
+{
+    builder.Services.AddStackExchangeRedisCache(options =>
+    {
+        options.Configuration = redisConnection;
+        options.InstanceName = "StaxMcp:";
+    });
+
+    // Register Redis connection for rate limiting
+    builder.Services.AddSingleton<StackExchange.Redis.IConnectionMultiplexer>(sp =>
+    {
+        return StackExchange.Redis.ConnectionMultiplexer.Connect(redisConnection);
+    });
+
+    // Add Redis instrumentation to OpenTelemetry
+    // Note: This requires StackExchange.Redis connection to be available
+}
+else
+{
+    // Use in-memory distributed cache for development
+    builder.Services.AddDistributedMemoryCache();
+}
+
+// Configure Azure Key Vault
+var keyVaultUrl = builder.Configuration["KeyVault:Url"];
+if (!string.IsNullOrWhiteSpace(keyVaultUrl))
+{
+    builder.Services.AddSingleton<ISecretProvider>(sp =>
+    {
+        var cache = sp.GetRequiredService<Microsoft.Extensions.Caching.Memory.IMemoryCache>();
+        var logger = sp.GetRequiredService<ILogger<KeyVaultSecretProvider>>();
+        return new KeyVaultSecretProvider(keyVaultUrl, cache, logger);
+    });
+}
+
+// Configure Stax API options
+builder.Services.Configure<StaxApiOptions>(builder.Configuration.GetSection(StaxApiOptions.SectionName));
+
+// Configure Stax API client with HTTP resilience
+builder.Services.AddStandardResilienceHttpClient("StaxApiClient");
+builder.Services.AddTransient<IStaxApiClient, StaxApiClient>();
+
+// Configure distributed rate limiting
+builder.Services.AddDistributedRateLimiting(builder.Configuration);
+
+// Configure health checks
+builder.Services.AddHealthChecks()
+    .AddCheck<KeyVaultHealthCheck>("keyvault", tags: new[] { "ready" })
+    .AddRedis(
+        redisConnection ?? "localhost:6379",
+        name: "redis",
+        tags: new[] { "ready" },
+        timeout: TimeSpan.FromSeconds(5));
+
+// Configure MCP Server
+try
+{
+    Console.WriteLine("Configuring MCP Server...");
+    builder.Services.AddScoped<StaxMcp.Tools.Transactions.GetTransactionTool>();
+    builder.Services
+        .AddMcpServer()
+        .WithHttpTransport()
+        .WithToolsFromAssembly(typeof(StaxMcp.Tools.Transactions.GetTransactionTool).Assembly);
+    Console.WriteLine("MCP Server configured successfully");
+}
+catch (Exception ex)
+{
+    Console.WriteLine($"ERROR configuring MCP Server: {ex.GetType().Name}");
+    Console.WriteLine($"Message: {ex.Message}");
+    Console.WriteLine($"Stack trace: {ex.StackTrace}");
+    if (ex.InnerException != null)
+    {
+        Console.WriteLine($"Inner exception: {ex.InnerException.GetType().Name}");
+        Console.WriteLine($"Inner message: {ex.InnerException.Message}");
+    }
+    throw;
+}
+
+var app = builder.Build();
+
+// Enable developer exception page to see detailed errors
+app.UseDeveloperExceptionPage();
+
+// Apply rate limiting middleware
+app.UseDistributedRateLimiting();
+
+// Add global exception handler
+app.Use(async (context, next) =>
+{
+    try
+    {
+        Console.WriteLine($"Request: {context.Request.Method} {context.Request.Path}");
+        await next();
+    }
+    catch (Exception ex)
+    {
+        Console.WriteLine($"\n=== UNHANDLED EXCEPTION ===");
+        Console.WriteLine($"Path: {context.Request.Path}");
+        Console.WriteLine($"Exception: {ex.GetType().Name}");
+        Console.WriteLine($"Message: {ex.Message}");
+        Console.WriteLine($"Stack trace:\n{ex.StackTrace}");
+        if (ex.InnerException != null)
+        {
+            Console.WriteLine($"\nInner exception: {ex.InnerException.GetType().Name}");
+            Console.WriteLine($"Inner message: {ex.InnerException.Message}");
+            Console.WriteLine($"Inner stack trace:\n{ex.InnerException.StackTrace}");
+        }
+        Console.WriteLine("=== END EXCEPTION ===");
+        throw;
+    }
+});
+
+// Map MCP endpoint
+try
+{
+    Console.WriteLine("Mapping MCP endpoint at /mcp...");
+    app.MapMcp("/mcp");
+    Console.WriteLine("MCP endpoint mapped successfully");
+}
+catch (Exception ex)
+{
+    Console.WriteLine($"ERROR mapping MCP endpoint: {ex.GetType().Name}");
+    Console.WriteLine($"Message: {ex.Message}");
+    Console.WriteLine($"Stack trace: {ex.StackTrace}");
+    throw;
+}
+
+// Configure health check endpoints
+app.MapHealthChecks("/health/live", new Microsoft.AspNetCore.Diagnostics.HealthChecks.HealthCheckOptions
+{
+    Predicate = _ => false // Liveness check - no dependencies
+});
+
+app.MapHealthChecks("/health/ready", new Microsoft.AspNetCore.Diagnostics.HealthChecks.HealthCheckOptions
+{
+    Predicate = check => check.Tags.Contains("ready") // Readiness check - includes dependencies
+});
+
+app.Run();

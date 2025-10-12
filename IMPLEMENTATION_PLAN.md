@@ -558,6 +558,7 @@ builder.Services.AddRateLimiter(options =>
 ```
 
 **Configuration Details (ADR-001)**:
+
 - **Azure Cache for Redis**: Basic C0 (250MB, 256 connections)
 - **Cost**: $15/month (shared with distributed caching - see ADR-004)
 - **Connection Pooling**: Min 5, Max 50 connections
@@ -964,6 +965,7 @@ public record PaymentMethodCustomer
 **Purpose**: Reduce API calls and improve performance for frequently accessed data.
 
 **Redis Configuration (Shared with Rate Limiting)**:
+
 - **Azure Cache for Redis**: Basic C0 (250MB, 256 connections)
 - **Cost**: $0 additional (shared with ADR-001 rate limiting, total $15/month)
 - **Target Cache Hit Rate**: 60%+
@@ -1703,7 +1705,7 @@ builder.Configuration.AddAzureAppConfiguration(options =>
   - **Selected SDK:** `ModelContextProtocol.AspNetCore` (NuGet preview)
   - **Rationale:** Official Microsoft+Anthropic SDK with HTTP SSE support
   - **Version:** 0.4.0-preview.1
-  - **Documentation:** https://github.com/modelcontextprotocol/csharp-sdk
+  - **Documentation:** <https://github.com/modelcontextprotocol/csharp-sdk>
 - ✅ Create proof-of-concept MCP server with SSE transport (**COMPLETE - See docs/phase0/POC-RESULTS.md**)
   - **POC Location:** `poc/StaxMcp.Poc/`
   - **Validated:** SDK installation, attribute-based patterns, ASP.NET Core integration, HTTP SSE endpoint (`/sse`)
@@ -1791,9 +1793,10 @@ builder.Configuration.AddAzureAppConfiguration(options =>
   - ✅ ADR-005: Health Check Strategy
 
 **Phase 1 ADRs (Planned):**
-  - 📋 ADR-003: Container Performance Optimization (Phase 1 Week 1 - before Dockerfile work)
-  - ✅ ADR-004: Distributed Caching Strategy
-  - ✅ ADR-005: Health Check Strategy
+
+- 📋 ADR-003: Container Performance Optimization (Phase 1 Week 1 - before Dockerfile work)
+- ✅ ADR-004: Distributed Caching Strategy
+- ✅ ADR-005: Health Check Strategy
 - ⏳ Terraform bootstrap script and documentation (In progress)
 - ✅ Go/no-go recommendation for Phase 1 (**GO - See PHASE0-SUMMARY.md**)
 
@@ -2299,6 +2302,7 @@ az webapp deploy --resource-group rg-stax-mcp --name stax-mcp --src-path ./publi
 **Phase 0 ADRs (All Accepted - 100% Complete)** ✅:
 
 **ADR-001: Rate Limiting Approach** - Status: **Accepted**
+
 - Decision: **Option 2 - Redis-Based Distributed Rate Limiting**
 - Context: Multi-replica auto-scaling requires distributed rate limiting
 - Implementation: Azure Cache for Redis Basic C0, 90 req/min sliding window, connection pooling
@@ -2306,12 +2310,14 @@ az webapp deploy --resource-group rg-stax-mcp --name stax-mcp --src-path ./publi
 - Status: **Accepted** - Ready for Phase 1 implementation
 
 **ADR-002: MCP SDK Selection** - Status: **Accepted**
+
 - Decision: **ModelContextProtocol.AspNetCore v0.4.0-preview.1**
 - Context: Official Microsoft+Anthropic SDK with HTTP SSE support
 - Validation: POC completed, attribute-based patterns validated
 - Status: **Accepted** - Proven in Phase 0 POC
 
 **ADR-004: Distributed Caching Strategy** - Status: **Accepted**
+
 - Decision: **Option 2 - Distributed Cache with Redis**
 - Context: Shared cache across replicas for higher hit rates (60%+)
 - Implementation: Same Redis instance as rate limiting, 2-15 minute TTLs
@@ -2319,6 +2325,7 @@ az webapp deploy --resource-group rg-stax-mcp --name stax-mcp --src-path ./publi
 - Status: **Accepted** - Ready for Phase 1 implementation
 
 **ADR-005: Health Check Strategy** - Status: **Accepted**
+
 - Decision: **Option 2 - Native Container Apps Health Probes**
 - Context: Minimize image size and dependencies
 - Implementation: /health/live (liveness), /health/ready (Key Vault + Redis checks)
@@ -2328,6 +2335,7 @@ az webapp deploy --resource-group rg-stax-mcp --name stax-mcp --src-path ./publi
 **Phase 1 ADRs (Planned)** 📋:
 
 **ADR-003: Container Performance Optimization** - Status: **Planned**
+
 - Timing: **Phase 1 Week 1 (before Dockerfile implementation)**
 - Context: Need <5s cold start and <150MB image size
 - Alternatives: ReadyToRun (fast startup, larger image), Tiered (smaller, slower), Trimming (smallest, risky)

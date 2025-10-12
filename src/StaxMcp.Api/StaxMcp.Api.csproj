@@ -1,0 +1,22 @@
+<Project Sdk="Microsoft.NET.Sdk.Web">
+
+  <PropertyGroup>
+    <TargetFramework>net8.0</TargetFramework>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <PackageReference Include="AspNetCore.HealthChecks.Redis" Version="9.0.0" />
+    <PackageReference Include="Microsoft.AspNetCore.OpenApi" Version="8.0.13" />
+    <PackageReference Include="ModelContextProtocol.AspNetCore" Version="0.4.0-preview.2" />
+    <PackageReference Include="Swashbuckle.AspNetCore" Version="6.6.2" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\StaxMcp.Core\StaxMcp.Core.csproj" />
+    <ProjectReference Include="..\StaxMcp.Infrastructure\StaxMcp.Infrastructure.csproj" />
+    <ProjectReference Include="..\StaxMcp.Tools\StaxMcp.Tools.csproj" />
+  </ItemGroup>
+
+</Project>

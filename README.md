@@ -200,6 +200,61 @@ graph TB
 - **Managed Identity**: Zero credentials in code/config
 - **DefaultAzureCredential**: Seamless auth across environments
 
+### Rate Limiting Protection
+
+The application includes comprehensive rate limiting to protect against API abuse:
+
+**Configuration** (`appsettings.json`):
+
+```json
+{
+  "RateLimiting": {
+    "Enabled": true,
+    "RequestsPerMinute": 90,
+    "SegmentCount": 6,
+    "RedisKeyPrefix": "ratelimit"
+  }
+}
+```
+
+**Features**:
+
+- **Distributed enforcement**: Shared state across multiple replicas via Redis
+- **Sliding window**: 6 segments of 15 seconds each for accurate rate limiting
+- **Client identification**: Uses `X-Client-Id` header or falls back to IP address
+- **Transparent headers**: All responses include rate limit status
+- **Fail-open design**: Allows requests through on Redis failures to prevent service disruption
+
+**Response Headers**:
+
+```http
+X-RateLimit-Limit: 90
+X-RateLimit-Remaining: 45
+X-RateLimit-Reset: 1696780800
+```
+
+**429 Too Many Requests Response**:
+
+```json
+{
+  "error": "rate_limit_exceeded",
+  "message": "Too many requests. Please try again later.",
+  "limit": 90,
+  "reset_at": "2025-10-08T15:30:00Z",
+  "retry_after_seconds": 15
+}
+```
+
+**Testing Rate Limits**:
+
+```bash
+# Send requests with custom client ID
+curl -H "X-Client-Id: test-client-123" http://localhost:8080/mcp/sse
+
+# Monitor rate limit headers
+curl -i http://localhost:8080/health/ready | grep X-RateLimit
+```
+
 ### Read-Only Design
 
 - No payment processing capabilities
@@ -233,6 +288,51 @@ graph TB
 
 ## 📊 Observability
 
+### Health Check Endpoints
+
+**Liveness** (`/health/live`):
+
+- Basic application health
+- No external dependencies checked
+- Returns 200 if app is running
+
+**Readiness** (`/health/ready`):
+
+- Checks Azure Key Vault connectivity
+- Checks Redis cache connectivity
+- **Checks rate limiter Redis connectivity**
+- Returns 200 only if all dependencies are healthy
+
+**Example**:
+
+```bash
+# Check liveness
+curl http://localhost:8080/health/live
+
+# Check readiness with detailed status
+curl http://localhost:8080/health/ready
+
+# Expected response (healthy):
+{
+  "status": "Healthy",
+  "totalDuration": "00:00:00.1234567",
+  "entries": {
+    "keyvault": {
+      "status": "Healthy",
+      "description": "Key Vault connection is healthy."
+    },
+    "redis": {
+      "status": "Healthy",
+      "description": "Redis connection is healthy."
+    },
+    "rate_limiter": {
+      "status": "Healthy",
+      "description": "Rate limiter Redis connection is healthy."
+    }
+  }
+}
+```
+
 ### OpenTelemetry Integration
 
 **Traces**:
@@ -241,6 +341,7 @@ graph TB
 - HTTP client instrumentation
 - Custom activity sources per layer
 - Distributed context propagation
+- **Rate limiting spans**: Track rate limit checks and decisions
 
 **Metrics**:
 
@@ -249,12 +350,14 @@ graph TB
 - API call volumes
 - Error rates by type
 - Circuit breaker state
+- **Rate limit metrics**: Requests allowed/denied, reset times
 
 **Logs**:
 
 - Structured logging with correlation IDs
 - Sensitive data redaction
 - Log levels by environment
+- **Rate limit events**: Client limit exceeded, Redis failures
 
 ### Supported Exporters
 
@@ -288,15 +391,22 @@ graph TB
 - Prevents hanging operations
 - Configurable per endpoint type
 
-**Rate Limiting (ADR-001 - Accepted)**:
+**Rate Limiting (ADR-001 - Accepted)** - ✅ **Implemented**:
 
 - **Redis-based distributed rate limiting** for accurate enforcement across replicas
-- 90 requests/minute (90% of Stax limit)
+- 90 requests/minute (90% of Stax limit) - configurable
 - Azure Cache for Redis Basic C0 (shared with caching)
-- Sliding window algorithm with 6 segments (10-second windows)
+- **Sliding window algorithm** with 6 segments (15-second windows)
 - Connection pooling: Min 5, Max 50 connections
 - Request queuing with circuit breaker failover
-- Graceful degradation (fail-open during Redis outage)
+- **Graceful degradation** (fail-open during Redis outage)
+- **Automatic HTTP headers**:
+  - `X-RateLimit-Limit`: Maximum requests per window
+  - `X-RateLimit-Remaining`: Requests remaining in window
+  - `X-RateLimit-Reset`: Unix timestamp of window reset
+  - `Retry-After`: Seconds to wait (on 429 responses)
+- **Client identification**: X-Client-Id header or IP address fallback
+- **Health monitoring**: Redis connectivity check at `/health/ready`
 
 ## ⚡ Performance Targets
 
@@ -496,7 +606,7 @@ az webapp deploy --resource-group rg-stax-mcp --name stax-mcp --src-path ./publi
 Critical decisions validated and formalized:
 
 - ✅ **MCP SDK**: ModelContextProtocol.AspNetCore v0.4.0-preview.1 (ADR-002 - Accepted)
-- ✅ **Rate Limiting**: Redis-based distributed, $15/month (ADR-001 - Accepted)
+- ✅ **Rate Limiting**: Redis-based distributed, $15/month (ADR-001 - Accepted) - ✅ **Implemented**
 - ✅ **Caching**: Redis distributed cache, shared infrastructure (ADR-004 - Accepted)
 - ✅ **Health Checks**: Native Container Apps probes, zero dependencies (ADR-005 - Accepted)
 - ✅ **Stax API**: Authentication and pagination mechanism validated
@@ -504,6 +614,16 @@ Critical decisions validated and formalized:
 - ✅ **DefaultAzureCredential**: Timeout and retry behavior validated
 - 📋 **ADR-003**: Container Performance Optimization (Planned for Phase 1 Week 1)
 - ⏳ **Terraform**: State management and bootstrap process (Phase 1 Week 1)
+
+**Week 1 Day 6-7** - ✅ **90% Complete**:
+
+- ✅ Stax API Client with bearer token authentication
+- ✅ HTTP resilience (Polly retry, circuit breaker, timeout)
+- ✅ MCP SDK integration and GetTransaction tool
+- ✅ Unit tests: 16/16 passing (GetTransactionTool, KeyVaultSecretProvider)
+- ✅ **Rate limiting implementation**: Redis sliding window, 7 files created
+- ✅ Health checks: Key Vault, Redis, Rate Limiter
+- ⏳ Documentation: 90% complete (this update)
 
 See [Development Phases (Section 14)](IMPLEMENTATION_PLAN.md#14-development-phases) for complete roadmap.
 

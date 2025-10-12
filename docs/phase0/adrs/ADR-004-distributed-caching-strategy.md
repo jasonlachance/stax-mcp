@@ -29,12 +29,14 @@ The Stax MCP Server queries read-only data from Stax API. Caching can significan
 ### Option 1: In-Memory Caching (IMemoryCache)
 
 **Pros:**
+
 - No external dependencies
 - Zero cost
 - Fastest access (<1ms)
 - Simple implementation
 
 **Cons:**
+
 - Cache per replica (duplicated data)
 - Cache warming on scale-out
 - Inefficient memory usage
@@ -44,12 +46,14 @@ The Stax MCP Server queries read-only data from Stax API. Caching can significan
 ### Option 2: Distributed Cache (Redis)
 
 **Pros:**
+
 - Shared cache across replicas
 - Single source of truth
 - Better cache hit rates
 - Supports cache invalidation
 
 **Cons:**
+
 - Additional cost
 - Network latency (~2-5ms)
 - Redis dependency
@@ -59,10 +63,12 @@ The Stax MCP Server queries read-only data from Stax API. Caching can significan
 ### Option 3: No Caching
 
 **Pros:**
+
 - Simplest implementation
 - No stale data concerns
 
 **Cons:**
+
 - Higher Stax API usage
 - Slower response times
 - Risk of rate limiting
@@ -100,15 +106,17 @@ else
 ## Consequences
 
 ### Positive
--  60%+ cache hit rate expected
--  Reduced Stax API calls
--  Faster response times (cached: <100ms, uncached: <2s)
--  No additional Redis cost (shared with rate limiting)
+
+- 60%+ cache hit rate expected
+- Reduced Stax API calls
+- Faster response times (cached: <100ms, uncached: <2s)
+- No additional Redis cost (shared with rate limiting)
 
 ### Negative
--  Network latency overhead (~2-5ms per cache operation)
--  Redis outage affects cache availability
--  Requires cache key design and invalidation strategy
+
+- Network latency overhead (~2-5ms per cache operation)
+- Redis outage affects cache availability
+- Requires cache key design and invalidation strategy
 
 ### Risks & Mitigations
 
