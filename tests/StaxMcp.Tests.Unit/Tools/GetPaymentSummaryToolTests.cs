@@ -1,0 +1,95 @@
+﻿using Microsoft.Extensions.Caching.Distributed;
+using Microsoft.Extensions.Logging;
+using Moq;
+using StaxMcp.Core.Models;
+using StaxMcp.Infrastructure.Clients;
+using StaxMcp.Tools.Transactions;
+using System.Text;
+using System.Text.Json;
+using Xunit;
+
+namespace StaxMcp.Tests.Unit.Tools
+{
+    public class GetPaymentSummaryToolTests
+    {
+        private readonly Mock<IStaxApiClient> _mockApiClient;
+        private readonly Mock<IDistributedCache> _mockCache;
+        private readonly Mock<ILogger<GetPaymentSummaryTool>> _mockLogger;
+        private readonly GetPaymentSummaryTool _tool;
+
+        public GetPaymentSummaryToolTests()
+        {
+            _mockApiClient = new Mock<IStaxApiClient>();
+            _mockCache = new Mock<IDistributedCache>();
+            _mockLogger = new Mock<ILogger<GetPaymentSummaryTool>>();
+            _tool = new GetPaymentSummaryTool(_mockApiClient.Object, _mockCache.Object, _mockLogger.Object);
+        }
+
+        [Fact]
+        public async Task ExecuteAsync_WithValidParameters_ReturnsPaymentSummary()
+        {
+            // Arrange
+            var transactions = CreateSampleTransactions();
+            var response = new TransactionListResponse { Data = transactions, Pagination = new PaginationInfo { HasNext = false } };
+
+            _mockApiClient.Setup(x => x.GetAsync<TransactionListResponse>(
+                It.Is<string>(s => s == "/transactions"),
+                It.IsAny<IDictionary<string, string>>(),
+                It.IsAny<CancellationToken>()))
+                .ReturnsAsync(response);
+
+            _mockCache.Setup(x => x.GetAsync(It.IsAny<string>(), It.IsAny<CancellationToken>()))
+                .ReturnsAsync((byte[]?)null);
+
+            // Act
+            var result = await _tool.ExecuteAsync("2024-01-01", "2024-01-31", true);
+
+            // Assert
+            Assert.NotNull(result);
+            Assert.Equal(10, result.Summary.TotalTransactions);
+            Assert.Equal(5, result.Summary.SuccessfulTransactions);
+            Assert.Equal(5, result.Summary.FailedTransactions);
+            Assert.Equal(50.0m, result.Summary.SuccessRate);
+            Assert.True(result.PaymentMethods.Count > 0);
+            Assert.True(result.DailyBreakdown.Count > 0);
+            Assert.True(result.TopCustomers.Count > 0);
+        }
+
+        [Fact]
+        public async Task ExecuteAsync_WithInvalidDateFormat_ThrowsArgumentException()
+        {
+            // Act & Assert
+            await Assert.ThrowsAsync<ArgumentException>(() =>
+                _tool.ExecuteAsync("invalid-date", "2024-01-31", true));
+        }
+
+        [Fact]
+        public async Task ExecuteAsync_WithStartDateAfterEndDate_ThrowsArgumentException()
+        {
+            // Act & Assert
+            await Assert.ThrowsAsync<ArgumentException>(() =>
+                _tool.ExecuteAsync("2024-01-31", "2024-01-01", true));
+        }        private List<Transaction> CreateSampleTransactions()
+        {
+            var transactions = new List<Transaction>();
+
+            for (int i = 1; i <= 10; i++)
+            {
+                transactions.Add(new Transaction
+                {
+                    Id = "txn_" + i.ToString("D3"),
+                    Total = i * 100,
+                    Status = i % 2 == 0 ? "approved" : "declined",
+                    Created = new DateTime(2024, 1, 15).AddDays(i - 5).ToString("yyyy-MM-ddTHH:mm:ssZ"),
+                    Customer = new CustomerInfo { Id = "cus_" + ((i % 5) + 1).ToString("D3") },
+                    PaymentMethod = new TransactionPaymentMethod
+                    {
+                        Type = i % 3 == 0 ? "credit_card" : (i % 3 == 1 ? "bank_account" : "digital_wallet")
+                    }
+                });
+            }
+
+            return transactions;
+        }
+    }
+}
