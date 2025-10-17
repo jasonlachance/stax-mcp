@@ -40,7 +40,6 @@
     "logAnalyticsName": "[concat(variables('resourcePrefix'), '-logs')]",
     "appInsightsName": "[concat(variables('resourcePrefix'), '-ai')]",
     "keyVaultName": "[concat('kv-', replace(variables('resourcePrefix'), '-', ''))]",
-    "redisName": "[concat(variables('resourcePrefix'), '-redis')]",
     "commonTags": {
       "environment": "[parameters('environment')]",
       "project": "stax-mcp",
@@ -112,43 +111,6 @@
       "tags": "[variables('commonTags')]"
     },
     {
-      "type": "Microsoft.Cache/redisEnterprise",
-      "apiVersion": "2024-02-01",
-      "name": "[variables('redisName')]",
-      "location": "[parameters('location')]",
-      "sku": {
-        "name": "Enterprise_B0",
-        "capacity": 0.5
-      },
-      "properties": {
-        "minimumTlsVersion": "1.2"
-      },
-      "tags": "[variables('commonTags')]"
-    },
-    {
-      "type": "Microsoft.Cache/redisEnterprise/databases",
-      "apiVersion": "2024-02-01",
-      "name": "[concat(variables('redisName'), '/default')]",
-      "dependsOn": [
-        "[resourceId('Microsoft.Cache/redisEnterprise', variables('redisName'))]"
-      ],
-      "properties": {
-        "clientProtocol": "Encrypted",
-        "port": 10000,
-        "clusteringPolicy": "OSSCluster",
-        "evictionPolicy": "AllKeysLRU",
-        "persistence": {
-          "aofEnabled": false,
-          "rdbEnabled": false
-        },
-        "modules": [
-          {
-            "name": "RedisJSON"
-          }
-        ]
-      }
-    },
-    {
       "type": "Microsoft.App/managedEnvironments",
       "apiVersion": "2023-05-01",
       "name": "[variables('containerAppEnvName')]",
@@ -176,9 +138,7 @@
         "[resourceId('Microsoft.App/managedEnvironments', variables('containerAppEnvName'))]",
         "[resourceId('Microsoft.ContainerRegistry/registries', variables('containerRegistryName'))]",
         "[resourceId('Microsoft.Insights/components', variables('appInsightsName'))]",
-        "[resourceId('Microsoft.KeyVault/vaults', variables('keyVaultName'))]",
-        "[resourceId('Microsoft.Cache/redisEnterprise', variables('redisName'))]",
-        "[resourceId('Microsoft.Cache/redisEnterprise/databases', variables('redisName'), 'default')]"
+        "[resourceId('Microsoft.KeyVault/vaults', variables('keyVaultName'))]"
       ],
       "identity": {
         "type": "SystemAssigned"
@@ -222,14 +182,10 @@
                 {
                   "name": "KeyVault__Url",
                   "value": "[reference(resourceId('Microsoft.KeyVault/vaults', variables('keyVaultName'))).vaultUri]"
-                },
-                {
-                  "name": "Redis__ConnectionString",
-                  "value": "[concat(variables('redisName'), '.', parameters('location'), '.redisenterprise.cache.azure.net:10000,ssl=True,abortConnect=False')]"
                 }
               ],
               "resources": {
-                "cpu": "0.25",
+                "cpu": 0.25,
                 "memory": "0.5Gi"
               },
               "probes": [
@@ -322,22 +278,8 @@
         "principalId": "[reference(resourceId('Microsoft.App/containerApps', variables('containerAppName')), '2023-05-01', 'full').identity.principalId]",
         "principalType": "ServicePrincipal",
         "scope": "[resourceId('Microsoft.ContainerRegistry/registries', variables('containerRegistryName'))]"
-      }
-    },
-    {
-      "type": "Microsoft.Authorization/roleAssignments",
-      "apiVersion": "2022-04-01",
-      "name": "[guid(resourceId('Microsoft.Cache/redisEnterprise', variables('redisName')), 'Redis Enterprise Contributor')]",
-      "dependsOn": [
-        "[resourceId('Microsoft.Cache/redisEnterprise', variables('redisName'))]",
-        "[resourceId('Microsoft.App/containerApps', variables('containerAppName'))]"
-      ],
-      "properties": {
-        "roleDefinitionId": "[concat('/subscriptions/', subscription().subscriptionId, '/providers/Microsoft.Authorization/roleDefinitions/', 'ae349356-3a1b-4a5e-921d-050484c6347e')]",
-        "principalId": "[reference(resourceId('Microsoft.App/containerApps', variables('containerAppName')), '2023-05-01', 'full').identity.principalId]",
-        "principalType": "ServicePrincipal",
-        "scope": "[resourceId('Microsoft.Cache/redisEnterprise', variables('redisName'))]"
-      }
+      },
+      "tags": "[variables('commonTags')]"
     },
     {
       "type": "Microsoft.Insights/metricAlerts",
@@ -364,7 +306,7 @@
               "metricName": "requests/failed",
               "operator": "GreaterThan",
               "threshold": 5,
-              "timeAggregation": "Average"
+              "timeAggregation": "Count"
             }
           ]
         },

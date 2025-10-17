@@ -380,10 +380,18 @@ ContainerAppConsoleLogs_CL
 
 ### Current Configuration
 
-- **Redis Enterprise SKU**: B0 with 0.5 capacity (~$8-12/month)
+⚠️ **IMPORTANT**: Azure Managed Redis Balanced tier SKUs are not yet supported in ARM templates. The Redis instance must be created manually via the Azure Portal.
+
+**See [azure/REDIS-MANUAL-SETUP.md](azure/REDIS-MANUAL-SETUP.md) for complete setup instructions.**
+
+Target configuration:
+
+- **Redis Balanced SKU**: B0 with 0.5 GB capacity (~$8-12/month)
   - Suitable for development and staging environments
   - For production workloads, consider upgrading to B1 or higher tiers for better performance and capacity
   - RedisJSON module enabled for advanced caching scenarios
+
+Once Azure adds ARM template support for Balanced tier SKUs, this manual configuration should be migrated to Infrastructure-as-Code.
 
 ### Recommendations
 

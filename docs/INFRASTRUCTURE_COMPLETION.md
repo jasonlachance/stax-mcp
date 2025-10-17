@@ -60,15 +60,16 @@ graph LR
 
 ### ✅ Azure Infrastructure (ARM Templates)
 
-- [x] **Complete ARM Template** (`infrastructure/azure/template.json`)
-  - Azure Container Apps with auto-scaling
-  - Azure Container Registry (ACR) for image storage
-  - Azure Cache for Redis (distributed caching)
-  - Azure Key Vault (secrets management)
-  - Application Insights (monitoring & logging)
-  - Log Analytics Workspace (centralized logs)
-  - Managed Identity integration
-  - Network security groups and policies
+- [x] **ARM Template** (`infrastructure/azure/template.json`) - **Partially Complete**
+  - Azure Container Apps with auto-scaling ✅
+  - Azure Container Registry (ACR) for image storage ✅
+  - ⚠️ **Azure Managed Redis**: Must be created manually (Balanced tier not yet ARM-supported)
+    - See `infrastructure/azure/REDIS-MANUAL-SETUP.md` for complete setup instructions
+  - Azure Key Vault (secrets management) ✅
+  - Application Insights (monitoring & logging) ✅
+  - Log Analytics Workspace (centralized logs) ✅
+  - Managed Identity integration ✅
+  - Network security groups and policies ✅
 
 - [x] **Deployment Automation** (`infrastructure/azure/deploy.ps1`)
   - PowerShell deployment script with Azure CLI

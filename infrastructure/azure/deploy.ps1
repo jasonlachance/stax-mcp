@@ -53,7 +53,7 @@ if ($LASTEXITCODE -ne 0) {
 
 # Deploy ARM template
 Write-Host " Deploying infrastructure..." -ForegroundColor Cyan
-$deploymentName = "stax-mcp-deployment-$(Get-Date -Format \"yyyyMMdd-HHmmss\")"
+$deploymentName = "stax-mcp-deployment-$(Get-Date -Format 'yyyyMMdd-HHmmss')"
 
 az deployment group create `
     --resource-group $ResourceGroupName `
