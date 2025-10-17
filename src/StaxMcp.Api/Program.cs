@@ -108,8 +108,10 @@ if (!string.IsNullOrWhiteSpace(redisConnection))
         var endpoint = configurationOptions.EndPoints.FirstOrDefault()?.ToString() ?? "<unknown>";
         logger.LogInformation("Configured Redis connection: {Endpoint}", endpoint);
         return ConnectionMultiplexer.Connect(configurationOptions);
-    });    // Add Redis instrumentation to OpenTelemetry
-    // Note: This requires StackExchange.Redis connection to be available
+    });
+
+    // Configure distributed rate limiting (requires Redis)
+    builder.Services.AddDistributedRateLimiting(builder.Configuration);
 }
 else
 {
@@ -135,9 +137,6 @@ builder.Services.Configure<StaxApiOptions>(builder.Configuration.GetSection(Stax
 // Configure Stax API client with HTTP resilience
 builder.Services.AddStandardResilienceHttpClient("StaxApiClient");
 builder.Services.AddTransient<IStaxApiClient, StaxApiClient>();
-
-// Configure distributed rate limiting
-builder.Services.AddDistributedRateLimiting(builder.Configuration);
 
 // Configure health checks
 builder.Services.AddHealthChecks()
@@ -177,8 +176,11 @@ var app = builder.Build();
 // Enable developer exception page to see detailed errors
 app.UseDeveloperExceptionPage();
 
-// Apply rate limiting middleware
-app.UseDistributedRateLimiting();
+// Apply rate limiting middleware (only if Redis is configured)
+if (!string.IsNullOrWhiteSpace(redisConnection))
+{
+    app.UseDistributedRateLimiting();
+}
 
 // Add global exception handler
 app.Use(async (context, next) =>

@@ -20,8 +20,22 @@ public static class RateLimitingServiceCollectionExtensions
         services.Configure<RateLimitingOptions>(
             configuration.GetSection("RateLimiting"));
 
-        // Register rate limiter
-        services.AddSingleton<IDistributedRateLimiter, RedisDistributedRateLimiter>();
+        // Register rate limiter - only if Redis IConnectionMultiplexer is available
+        // This allows the rate limiter to be registered conditionally based on Redis availability
+        services.AddSingleton<IDistributedRateLimiter>(sp =>
+        {
+            var redis = sp.GetService<StackExchange.Redis.IConnectionMultiplexer>();
+            if (redis == null)
+            {
+                throw new InvalidOperationException(
+                    "IConnectionMultiplexer is not registered. Ensure Redis is configured before adding distributed rate limiting. " +
+                    "Add Redis configuration with AddSingleton<IConnectionMultiplexer> before calling AddDistributedRateLimiting.");
+            }
+
+            var options = sp.GetRequiredService<Microsoft.Extensions.Options.IOptions<RateLimitingOptions>>();
+            var logger = sp.GetRequiredService<Microsoft.Extensions.Logging.ILogger<RedisDistributedRateLimiter>>();
+            return new RedisDistributedRateLimiter(redis, options, logger);
+        });
 
         // Register health check
         services.AddHealthChecks()
