@@ -53,17 +53,26 @@ public sealed class GetTransactionTool
 
         _logger.LogInformation("Retrieving transaction {TransactionId}", transactionId);
 
+        // Check cache first (isolate cache exceptions to allow API fallback)
+        var cacheKey = $"transaction:{transactionId}";
+        string? cachedData = null;
         try
         {
-            // Check cache first
-            var cacheKey = $"transaction:{transactionId}";
-            var cachedData = await _cache.GetStringAsync(cacheKey, cancellationToken);
+            cachedData = await _cache.GetStringAsync(cacheKey, cancellationToken);
+        }
+        catch (Exception ex)
+        {
+            _logger.LogWarning(ex, "Cache error retrieving transaction {TransactionId}, will fetch from API", transactionId);
+        }
 
-            if (!string.IsNullOrEmpty(cachedData))
-            {
-                _logger.LogDebug("Transaction {TransactionId} found in cache", transactionId);
-                return cachedData;
-            }
+        if (!string.IsNullOrEmpty(cachedData))
+        {
+            _logger.LogDebug("Transaction {TransactionId} found in cache", transactionId);
+            return cachedData;
+        }
+
+        try
+        {
 
             // Fetch from API
             var transaction = await _staxApiClient.GetAsync<Transaction>(
@@ -87,14 +96,21 @@ public sealed class GetTransactionTool
                 WriteIndented = true
             });
 
-            await _cache.SetStringAsync(
-                cacheKey,
-                jsonResult,
-                new DistributedCacheEntryOptions
-                {
-                    AbsoluteExpirationRelativeToNow = CacheDuration
-                },
-                cancellationToken);
+            try
+            {
+                await _cache.SetStringAsync(
+                    cacheKey,
+                    jsonResult,
+                    new DistributedCacheEntryOptions
+                    {
+                        AbsoluteExpirationRelativeToNow = CacheDuration
+                    },
+                    cancellationToken);
+            }
+            catch (Exception ex)
+            {
+                _logger.LogWarning(ex, "Failed to cache transaction {TransactionId}, continuing without cache", transactionId);
+            }
 
             _logger.LogInformation(
                 "Transaction {TransactionId} retrieved successfully (Status: {Status}, Total: {Total})",

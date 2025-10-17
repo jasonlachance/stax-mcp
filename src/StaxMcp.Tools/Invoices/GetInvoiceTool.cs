@@ -53,17 +53,26 @@ public sealed class GetInvoiceTool
 
         _logger.LogInformation("Retrieving invoice {InvoiceId}", invoiceId);
 
+        // Check cache first (isolate cache exceptions to allow API fallback)
+        var cacheKey = $"invoice:{invoiceId}";
+        string? cachedData = null;
         try
         {
-            // Check cache first
-            var cacheKey = $"invoice:{invoiceId}";
-            var cachedData = await _cache.GetStringAsync(cacheKey, cancellationToken);
+            cachedData = await _cache.GetStringAsync(cacheKey, cancellationToken);
+        }
+        catch (Exception ex)
+        {
+            _logger.LogWarning(ex, "Cache error retrieving invoice {InvoiceId}, will fetch from API", invoiceId);
+        }
 
-            if (!string.IsNullOrEmpty(cachedData))
-            {
-                _logger.LogDebug("Invoice {InvoiceId} found in cache", invoiceId);
-                return cachedData;
-            }
+        if (!string.IsNullOrEmpty(cachedData))
+        {
+            _logger.LogDebug("Invoice {InvoiceId} found in cache", invoiceId);
+            return cachedData;
+        }
+
+        try
+        {
 
             // Fetch from API
             var invoice = await _staxApiClient.GetAsync<Invoice>(
@@ -87,14 +96,21 @@ public sealed class GetInvoiceTool
                 WriteIndented = true
             });
 
-            await _cache.SetStringAsync(
-                cacheKey,
-                jsonResult,
-                new DistributedCacheEntryOptions
-                {
-                    AbsoluteExpirationRelativeToNow = CacheDuration
-                },
-                cancellationToken);
+            try
+            {
+                await _cache.SetStringAsync(
+                    cacheKey,
+                    jsonResult,
+                    new DistributedCacheEntryOptions
+                    {
+                        AbsoluteExpirationRelativeToNow = CacheDuration
+                    },
+                    cancellationToken);
+            }
+            catch (Exception ex)
+            {
+                _logger.LogWarning(ex, "Failed to cache invoice {InvoiceId}, continuing without cache", invoiceId);
+            }
 
             _logger.LogInformation(
                 "Invoice {InvoiceId} retrieved successfully (Status: {Status}, Total: {Total}, Customer: {CustomerId})",

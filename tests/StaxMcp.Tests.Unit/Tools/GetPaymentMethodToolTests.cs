@@ -1,4 +1,6 @@
+using System.Text;
 using System.Text.Json;
+using FluentAssertions;
 using Microsoft.Extensions.Caching.Distributed;
 using Microsoft.Extensions.Logging;
 using Moq;
@@ -10,138 +12,35 @@ namespace StaxMcp.Tests.Unit.Tools;
 
 public sealed class GetPaymentMethodToolTests
 {
-    private readonly Mock<IStaxApiClient> _mockStaxApiClient;
+    private readonly Mock<IStaxApiClient> _mockApiClient;
     private readonly Mock<IDistributedCache> _mockCache;
     private readonly Mock<ILogger<GetPaymentMethodTool>> _mockLogger;
     private readonly GetPaymentMethodTool _tool;
 
     public GetPaymentMethodToolTests()
     {
-        _mockStaxApiClient = new Mock<IStaxApiClient>();
+        _mockApiClient = new Mock<IStaxApiClient>();
         _mockCache = new Mock<IDistributedCache>();
         _mockLogger = new Mock<ILogger<GetPaymentMethodTool>>();
-        _tool = new GetPaymentMethodTool(_mockStaxApiClient.Object, _mockCache.Object, _mockLogger.Object);
+        _tool = new GetPaymentMethodTool(_mockApiClient.Object, _mockCache.Object, _mockLogger.Object);
     }
 
+    #region Happy Path Tests
+
     [Fact]
-    public async Task GetPaymentMethodAsync_WithValidPaymentMethodId_ReturnsPaymentMethodDetails()
+    public async Task GetPaymentMethodAsync_WithValidId_ReturnsPaymentMethod()
     {
         // Arrange
-        const string paymentMethodId = "pm_abc123";
-        var expectedPaymentMethod = new PaymentMethod
-        {
-            Id = paymentMethodId,
-            CustomerId = "cust_xyz789",
-            Method = "card",
-            PersonName = "John Doe",
-            CardType = "visa",
-            LastFour = "4242",
-            CardExpMonth = "12",
-            CardExpYear = "2025",
-            IsDefault = true,
-            Created = "2024-01-15T10:30:00Z",
-            Address = new PaymentMethodAddress
-            {
-                Street1 = "123 Main St",
-                City = "Seattle",
-                State = "WA",
-                Zip = "98101",
-                Country = "US"
-            }
-        };
+        var paymentMethodId = "pm_test123";
+        var paymentMethod = CreateSamplePaymentMethod(paymentMethodId);
 
-        _mockCache.Setup(x => x.GetAsync(
-                It.IsAny<string>(),
-                It.IsAny<CancellationToken>()))
+        _mockCache
+            .Setup(x => x.GetAsync(It.IsAny<string>(), It.IsAny<CancellationToken>()))
             .ReturnsAsync((byte[]?)null);
 
-        _mockStaxApiClient.Setup(x => x.GetAsync<PaymentMethod>(
+        _mockApiClient
+            .Setup(x => x.GetAsync<PaymentMethod>(
                 $"/payment-method/{paymentMethodId}",
-                It.IsAny<CancellationToken>()))
-            .ReturnsAsync(expectedPaymentMethod);
-
-        // Act
-        var result = await _tool.GetPaymentMethodAsync(paymentMethodId);
-
-        // Assert
-        var actualPaymentMethod = JsonSerializer.Deserialize<PaymentMethod>(result);
-        Assert.NotNull(actualPaymentMethod);
-        Assert.Equal(paymentMethodId, actualPaymentMethod.Id);
-        Assert.Equal("cust_xyz789", actualPaymentMethod.CustomerId);
-        Assert.Equal("card", actualPaymentMethod.Method);
-        Assert.Equal("John Doe", actualPaymentMethod.PersonName);
-        Assert.Equal("visa", actualPaymentMethod.CardType);
-        Assert.Equal("4242", actualPaymentMethod.LastFour);
-        Assert.True(actualPaymentMethod.IsDefault);
-        Assert.NotNull(actualPaymentMethod.Address);
-        Assert.Equal("Seattle", actualPaymentMethod.Address.City);
-    }
-
-    [Fact]
-    public async Task GetPaymentMethodAsync_WithCachedData_ReturnsCachedPaymentMethod()
-    {
-        // Arrange
-        const string paymentMethodId = "pm_cached123";
-        var cachedPaymentMethod = new PaymentMethod
-        {
-            Id = paymentMethodId,
-            Method = "bank_account",
-            BankName = "Chase Bank",
-            BankType = "checking",
-            Created = "2024-01-10T08:00:00Z"
-        };
-        var cachedJson = JsonSerializer.Serialize(cachedPaymentMethod);
-        var cachedBytes = System.Text.Encoding.UTF8.GetBytes(cachedJson);
-
-        _mockCache.Setup(x => x.GetAsync(
-                $"payment-method:{paymentMethodId}",
-                It.IsAny<CancellationToken>()))
-            .ReturnsAsync(cachedBytes);
-
-        // Act
-        var result = await _tool.GetPaymentMethodAsync(paymentMethodId);
-
-        // Assert
-        var actualPaymentMethod = JsonSerializer.Deserialize<PaymentMethod>(result);
-        Assert.NotNull(actualPaymentMethod);
-        Assert.Equal(paymentMethodId, actualPaymentMethod.Id);
-        Assert.Equal("bank_account", actualPaymentMethod.Method);
-        Assert.Equal("Chase Bank", actualPaymentMethod.BankName);
-
-        // Verify API was not called
-        _mockStaxApiClient.Verify(
-            x => x.GetAsync<PaymentMethod>(It.IsAny<string>(), It.IsAny<CancellationToken>()),
-            Times.Never);
-    }
-
-    [Fact]
-    public async Task GetPaymentMethodAsync_WithCompleteAddress_ReturnsAllAddressFields()
-    {
-        // Arrange
-        const string paymentMethodId = "pm_addr123";
-        var paymentMethod = new PaymentMethod
-        {
-            Id = paymentMethodId,
-            Method = "card",
-            Created = "2024-01-15T10:30:00Z",
-            Address = new PaymentMethodAddress
-            {
-                Street1 = "456 Oak Avenue",
-                Street2 = "Apt 12B",
-                City = "Portland",
-                State = "OR",
-                Zip = "97201",
-                Country = "US"
-            }
-        };
-
-        _mockCache.Setup(x => x.GetAsync(
-                It.IsAny<string>(),
-                It.IsAny<CancellationToken>()))
-            .ReturnsAsync((byte[]?)null);
-
-        _mockStaxApiClient.Setup(x => x.GetAsync<PaymentMethod>(
-                It.IsAny<string>(),
                 It.IsAny<CancellationToken>()))
             .ReturnsAsync(paymentMethod);
 
@@ -149,133 +48,121 @@ public sealed class GetPaymentMethodToolTests
         var result = await _tool.GetPaymentMethodAsync(paymentMethodId);
 
         // Assert
-        var actualPaymentMethod = JsonSerializer.Deserialize<PaymentMethod>(result);
-        Assert.NotNull(actualPaymentMethod?.Address);
-        Assert.Equal("456 Oak Avenue", actualPaymentMethod.Address.Street1);
-        Assert.Equal("Apt 12B", actualPaymentMethod.Address.Street2);
-        Assert.Equal("Portland", actualPaymentMethod.Address.City);
-        Assert.Equal("OR", actualPaymentMethod.Address.State);
-        Assert.Equal("97201", actualPaymentMethod.Address.Zip);
-        Assert.Equal("US", actualPaymentMethod.Address.Country);
+        result.Should().NotBeNull();
+        var deserializedResult = JsonSerializer.Deserialize<PaymentMethod>(result);
+        deserializedResult.Should().NotBeNull();
+        deserializedResult!.Id.Should().Be(paymentMethodId);
+        deserializedResult.Method.Should().Be("credit_card");
+        deserializedResult.LastFour.Should().Be("4242");
     }
 
     [Fact]
-    public async Task GetPaymentMethodAsync_WithEmptyPaymentMethodId_ReturnsInvalidInputError()
-    {
-        // Act
-        var result = await _tool.GetPaymentMethodAsync(string.Empty);
-
-        // Assert
-        var errorResponse = JsonSerializer.Deserialize<Dictionary<string, JsonElement>>(result);
-        Assert.NotNull(errorResponse);
-        Assert.True(errorResponse.ContainsKey("error"));
-        Assert.Equal("INVALID_INPUT", errorResponse["error"].GetString());
-        Assert.Contains("cannot be empty", errorResponse["message"].GetString());
-    }
-
-    [Fact]
-    public async Task GetPaymentMethodAsync_WithWhitespacePaymentMethodId_ReturnsInvalidInputError()
-    {
-        // Act
-        var result = await _tool.GetPaymentMethodAsync("   ");
-
-        // Assert
-        var errorResponse = JsonSerializer.Deserialize<Dictionary<string, JsonElement>>(result);
-        Assert.NotNull(errorResponse);
-        Assert.True(errorResponse.ContainsKey("error"));
-        Assert.Equal("INVALID_INPUT", errorResponse["error"].GetString());
-    }
-
-    [Fact]
-    public async Task GetPaymentMethodAsync_WhenPaymentMethodNotFound_ReturnsNotFoundError()
+    public async Task GetPaymentMethodAsync_WithCachedData_ReturnsCachedResult()
     {
         // Arrange
-        const string paymentMethodId = "pm_nonexistent";
+        var paymentMethodId = "pm_cached123";
+        var paymentMethod = CreateSamplePaymentMethod(paymentMethodId);
+        var cachedJson = JsonSerializer.Serialize(paymentMethod, new JsonSerializerOptions { WriteIndented = true });
+        var cachedBytes = Encoding.UTF8.GetBytes(cachedJson);
 
-        _mockCache.Setup(x => x.GetAsync(
-                It.IsAny<string>(),
-                It.IsAny<CancellationToken>()))
-            .ReturnsAsync((byte[]?)null);
-
-        _mockStaxApiClient.Setup(x => x.GetAsync<PaymentMethod>(
-                It.IsAny<string>(),
-                It.IsAny<CancellationToken>()))
-            .ThrowsAsync(new KeyNotFoundException($"Payment method not found: {paymentMethodId}"));
+        _mockCache
+            .Setup(x => x.GetAsync(It.IsAny<string>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync(cachedBytes);
 
         // Act
         var result = await _tool.GetPaymentMethodAsync(paymentMethodId);
 
         // Assert
-        var errorResponse = JsonSerializer.Deserialize<Dictionary<string, JsonElement>>(result);
-        Assert.NotNull(errorResponse);
-        Assert.Equal("NOT_FOUND", errorResponse["error"].GetString());
-        Assert.Contains(paymentMethodId, errorResponse["payment_method_id"].GetString());
+        result.Should().NotBeNull();
+        result.Should().Contain(paymentMethodId);
+
+        var deserializedResult = JsonSerializer.Deserialize<PaymentMethod>(result);
+        deserializedResult.Should().NotBeNull();
+        deserializedResult!.Id.Should().Be(paymentMethodId);
+
+        _mockApiClient.Verify(
+            x => x.GetAsync<PaymentMethod>(
+                It.IsAny<string>(),
+                It.IsAny<CancellationToken>()),
+            Times.Never,
+            "Should not call API when cached data exists");
     }
 
     [Fact]
-    public async Task GetPaymentMethodAsync_WhenUnauthorized_ReturnsUnauthorizedError()
+    public async Task GetPaymentMethodAsync_AfterFetching_CachesResult()
     {
         // Arrange
-        const string paymentMethodId = "pm_unauthorized";
+        var paymentMethodId = "pm_cache_test";
+        var paymentMethod = CreateSamplePaymentMethod(paymentMethodId);
 
-        _mockCache.Setup(x => x.GetAsync(
-                It.IsAny<string>(),
-                It.IsAny<CancellationToken>()))
+        _mockCache
+            .Setup(x => x.GetAsync(It.IsAny<string>(), It.IsAny<CancellationToken>()))
             .ReturnsAsync((byte[]?)null);
 
-        _mockStaxApiClient.Setup(x => x.GetAsync<PaymentMethod>(
+        _mockApiClient
+            .Setup(x => x.GetAsync<PaymentMethod>(
                 It.IsAny<string>(),
                 It.IsAny<CancellationToken>()))
-            .ThrowsAsync(new UnauthorizedAccessException("Invalid API key"));
+            .ReturnsAsync(paymentMethod);
+
+        _mockCache
+            .Setup(x => x.SetAsync(
+                It.IsAny<string>(),
+                It.IsAny<byte[]>(),
+                It.IsAny<DistributedCacheEntryOptions>(),
+                It.IsAny<CancellationToken>()))
+            .Returns(Task.CompletedTask);
 
         // Act
-        var result = await _tool.GetPaymentMethodAsync(paymentMethodId);
+        await _tool.GetPaymentMethodAsync(paymentMethodId);
 
         // Assert
-        var errorResponse = JsonSerializer.Deserialize<Dictionary<string, JsonElement>>(result);
-        Assert.NotNull(errorResponse);
-        Assert.Equal("UNAUTHORIZED", errorResponse["error"].GetString());
-        Assert.Contains("credentials", errorResponse["message"].GetString());
+        _mockCache.Verify(
+            x => x.SetAsync(
+                It.IsAny<string>(),
+                It.IsAny<byte[]>(),
+                It.Is<DistributedCacheEntryOptions>(opts =>
+                    opts.AbsoluteExpirationRelativeToNow == TimeSpan.FromMinutes(10)),
+                It.IsAny<CancellationToken>()),
+            Times.Once,
+            "Should cache successful response with 10 minute TTL");
     }
 
-    [Fact]
-    public async Task GetPaymentMethodAsync_WhenRateLimitExceeded_ReturnsRateLimitError()
+    #endregion
+
+    #region Validation Tests
+
+    [Theory]
+    [InlineData(null)]
+    [InlineData("")]
+    [InlineData("   ")]
+    public async Task GetPaymentMethodAsync_WithInvalidId_ReturnsError(string? paymentMethodId)
     {
-        // Arrange
-        const string paymentMethodId = "pm_ratelimit";
-
-        _mockCache.Setup(x => x.GetAsync(
-                It.IsAny<string>(),
-                It.IsAny<CancellationToken>()))
-            .ReturnsAsync((byte[]?)null);
-
-        _mockStaxApiClient.Setup(x => x.GetAsync<PaymentMethod>(
-                It.IsAny<string>(),
-                It.IsAny<CancellationToken>()))
-            .ThrowsAsync(new HttpRequestException("429 Too Many Requests"));
-
         // Act
-        var result = await _tool.GetPaymentMethodAsync(paymentMethodId);
+        var result = await _tool.GetPaymentMethodAsync(paymentMethodId!);
 
         // Assert
-        var errorResponse = JsonSerializer.Deserialize<Dictionary<string, JsonElement>>(result);
-        Assert.NotNull(errorResponse);
-        Assert.Equal("RATE_LIMIT_EXCEEDED", errorResponse["error"].GetString());
-        Assert.Contains("rate limit", errorResponse["message"].GetString(), StringComparison.OrdinalIgnoreCase);
+        result.Should().Contain("error");
+        result.Should().Contain("INVALID_INPUT");
+        result.Should().Contain("Payment method ID cannot be empty");
     }
 
+    #endregion
+
+    #region Error Handling Tests
+
     [Fact]
-    public async Task GetPaymentMethodAsync_WhenApiReturnsNull_ReturnsNotFoundError()
+    public async Task GetPaymentMethodAsync_WhenNotFound_ReturnsNotFoundError()
     {
         // Arrange
-        const string paymentMethodId = "pm_null";
+        var paymentMethodId = "pm_notfound";
 
-        _mockCache.Setup(x => x.GetAsync(
-                It.IsAny<string>(),
-                It.IsAny<CancellationToken>()))
+        _mockCache
+            .Setup(x => x.GetAsync(It.IsAny<string>(), It.IsAny<CancellationToken>()))
             .ReturnsAsync((byte[]?)null);
 
-        _mockStaxApiClient.Setup(x => x.GetAsync<PaymentMethod?>(
+        _mockApiClient
+            .Setup(x => x.GetAsync<PaymentMethod>(
                 It.IsAny<string>(),
                 It.IsAny<CancellationToken>()))
             .ReturnsAsync((PaymentMethod?)null);
@@ -284,35 +171,126 @@ public sealed class GetPaymentMethodToolTests
         var result = await _tool.GetPaymentMethodAsync(paymentMethodId);
 
         // Assert
-        var errorResponse = JsonSerializer.Deserialize<Dictionary<string, JsonElement>>(result);
-        Assert.NotNull(errorResponse);
-        Assert.Equal("NOT_FOUND", errorResponse["error"].GetString());
-        Assert.Contains(paymentMethodId, errorResponse["payment_method_id"].GetString());
+        result.Should().Contain("NOT_FOUND");
+        result.Should().Contain(paymentMethodId);
+        result.Should().Contain("Payment method not found");
     }
 
     [Fact]
-    public async Task GetPaymentMethodAsync_WhenUnexpectedError_ReturnsInternalError()
+    public async Task GetPaymentMethodAsync_WhenUnauthorized_ReturnsAuthError()
     {
         // Arrange
-        const string paymentMethodId = "pm_error";
+        var paymentMethodId = "pm_auth_fail";
 
-        _mockCache.Setup(x => x.GetAsync(
-                It.IsAny<string>(),
-                It.IsAny<CancellationToken>()))
+        _mockCache
+            .Setup(x => x.GetAsync(It.IsAny<string>(), It.IsAny<CancellationToken>()))
             .ReturnsAsync((byte[]?)null);
 
-        _mockStaxApiClient.Setup(x => x.GetAsync<PaymentMethod>(
+        _mockApiClient
+            .Setup(x => x.GetAsync<PaymentMethod>(
                 It.IsAny<string>(),
                 It.IsAny<CancellationToken>()))
-            .ThrowsAsync(new InvalidOperationException("Something went wrong"));
+            .ThrowsAsync(new UnauthorizedAccessException("Invalid API key"));
 
         // Act
         var result = await _tool.GetPaymentMethodAsync(paymentMethodId);
 
         // Assert
-        var errorResponse = JsonSerializer.Deserialize<Dictionary<string, JsonElement>>(result);
-        Assert.NotNull(errorResponse);
-        Assert.Equal("INTERNAL_ERROR", errorResponse["error"].GetString());
-        Assert.Contains("unexpected error", errorResponse["message"].GetString(), StringComparison.OrdinalIgnoreCase);
+        result.Should().Contain("UNAUTHORIZED");
+        result.Should().Contain("Invalid or expired API credentials");
     }
+
+    [Fact]
+    public async Task GetPaymentMethodAsync_WhenRateLimited_ReturnsRateLimitError()
+    {
+        // Arrange
+        var paymentMethodId = "pm_rate_limit";
+
+        _mockCache
+            .Setup(x => x.GetAsync(It.IsAny<string>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync((byte[]?)null);
+
+        _mockApiClient
+            .Setup(x => x.GetAsync<PaymentMethod>(
+                It.IsAny<string>(),
+                It.IsAny<CancellationToken>()))
+            .ThrowsAsync(new HttpRequestException("429 Too Many Requests"));
+
+        // Act
+        var result = await _tool.GetPaymentMethodAsync(paymentMethodId);
+
+        // Assert
+        result.Should().Contain("RATE_LIMIT_EXCEEDED");
+        result.Should().Contain("API rate limit exceeded");
+    }
+
+    [Fact]
+    public async Task GetPaymentMethodAsync_WhenApiThrowsException_ReturnsInternalError()
+    {
+        // Arrange
+        var paymentMethodId = "pm_error";
+
+        _mockCache
+            .Setup(x => x.GetAsync(It.IsAny<string>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync((byte[]?)null);
+
+        _mockApiClient
+            .Setup(x => x.GetAsync<PaymentMethod>(
+                It.IsAny<string>(),
+                It.IsAny<CancellationToken>()))
+            .ThrowsAsync(new HttpRequestException("Network error"));
+
+        // Act
+        var result = await _tool.GetPaymentMethodAsync(paymentMethodId);
+
+        // Assert
+        result.Should().Contain("INTERNAL_ERROR");
+        result.Should().Contain("Network error");
+        result.Should().Contain("unexpected error");
+    }
+
+    [Fact]
+    public async Task GetPaymentMethodAsync_WhenCacheThrows_StillFetchesFromApi()
+    {
+        // Arrange
+        var paymentMethodId = "pm_cache_fail";
+        var paymentMethod = CreateSamplePaymentMethod(paymentMethodId);
+
+        _mockCache
+            .Setup(x => x.GetAsync(It.IsAny<string>(), It.IsAny<CancellationToken>()))
+            .ThrowsAsync(new InvalidOperationException("Cache unavailable"));
+
+        _mockApiClient
+            .Setup(x => x.GetAsync<PaymentMethod>(
+                It.IsAny<string>(),
+                It.IsAny<CancellationToken>()))
+            .ReturnsAsync(paymentMethod);
+
+        // Act
+        var result = await _tool.GetPaymentMethodAsync(paymentMethodId);
+
+        // Assert
+        result.Should().NotBeNull();
+        result.Should().Contain(paymentMethodId);
+
+        var deserializedResult = JsonSerializer.Deserialize<PaymentMethod>(result);
+        deserializedResult.Should().NotBeNull();
+        deserializedResult!.Id.Should().Be(paymentMethodId);
+
+        _mockApiClient.Verify(
+            x => x.GetAsync<PaymentMethod>(
+                It.IsAny<string>(),
+                It.IsAny<CancellationToken>()),
+            Times.Once,
+            "Should still call API when cache fails");
+    }
+
+    #endregion
+
+    #region Helper Methods
+
+    private static PaymentMethod CreateSamplePaymentMethod(string id) =>
+        TestDataBuilder.CreateSamplePaymentMethod(id);
+
+    #endregion
 }

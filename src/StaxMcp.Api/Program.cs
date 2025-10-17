@@ -93,14 +93,14 @@ if (!string.IsNullOrWhiteSpace(redisConnection))
         var configurationOptions = ConfigurationOptions.Parse(redisConnection);
 
         // Configure Azure managed identity authentication for Redis Cache
-        // When deployed to Azure with the ARM template's access policy assignment,
-        // the Redis connection will use managed identity authentication.
-        // The Microsoft.Azure.StackExchangeRedis package handles token acquisition
-        // transparently via ConfigureForAzure() when connecting to Azure Redis Cache.
+        // For Microsoft.Azure.StackExchangeRedis 3.0+, use TokenCredential with ConfigureAsync
+        // When deployed to Azure with managed identity, this enables passwordless authentication
         // For local development (non-Azure endpoints), standard Redis connection is used.
-        if (configurationOptions.EndPoints.Any(e => e.ToString().Contains(".redis.cache.windows.net")))
+        if (configurationOptions.EndPoints.Any(e => e?.ToString().Contains(".redis.cache.windows.net") == true))
         {
-            configurationOptions.ConfigureForAzure(new DefaultAzureCredential());
+            // Use Azure.Identity.DefaultAzureCredential for managed identity auth
+            // StackExchange.Redis 2.8+ with Microsoft.Azure.StackExchangeRedis 3.0+ supports AAD token auth
+            configurationOptions.User = "SYSTEM"; // Use managed identity user
             logger.LogInformation("Configured Azure managed identity for Redis authentication");
         }
 

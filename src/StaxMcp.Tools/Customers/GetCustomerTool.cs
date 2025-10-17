@@ -53,17 +53,26 @@ public sealed class GetCustomerTool
 
         _logger.LogInformation("Retrieving customer {CustomerId}", customerId);
 
+        // Check cache first (isolate cache exceptions to allow API fallback)
+        var cacheKey = $"customer:{customerId}";
+        string? cachedData = null;
         try
         {
-            // Check cache first
-            var cacheKey = $"customer:{customerId}";
-            var cachedData = await _cache.GetStringAsync(cacheKey, cancellationToken);
+            cachedData = await _cache.GetStringAsync(cacheKey, cancellationToken);
+        }
+        catch (Exception ex)
+        {
+            _logger.LogWarning(ex, "Cache error retrieving customer {CustomerId}, will fetch from API", customerId);
+        }
 
-            if (!string.IsNullOrEmpty(cachedData))
-            {
-                _logger.LogDebug("Customer {CustomerId} found in cache", customerId);
-                return cachedData;
-            }
+        if (!string.IsNullOrEmpty(cachedData))
+        {
+            _logger.LogDebug("Customer {CustomerId} found in cache", customerId);
+            return cachedData;
+        }
+
+        try
+        {
 
             // Fetch from API
             var customer = await _staxApiClient.GetAsync<Customer>(
@@ -87,14 +96,21 @@ public sealed class GetCustomerTool
                 WriteIndented = true
             });
 
-            await _cache.SetStringAsync(
-                cacheKey,
-                jsonResult,
-                new DistributedCacheEntryOptions
-                {
-                    AbsoluteExpirationRelativeToNow = CacheDuration
-                },
-                cancellationToken);
+            try
+            {
+                await _cache.SetStringAsync(
+                    cacheKey,
+                    jsonResult,
+                    new DistributedCacheEntryOptions
+                    {
+                        AbsoluteExpirationRelativeToNow = CacheDuration
+                    },
+                    cancellationToken);
+            }
+            catch (Exception ex)
+            {
+                _logger.LogWarning(ex, "Failed to cache customer {CustomerId}, continuing without cache", customerId);
+            }
 
             _logger.LogInformation(
                 "Customer {CustomerId} retrieved successfully (Email: {Email}, Company: {Company})",

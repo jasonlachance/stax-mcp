@@ -8,7 +8,7 @@ using FluentAssertions;
 
 namespace StaxMcp.Tests.Unit.Configuration;
 
-public class KeyVaultSecretProviderTests
+public sealed class KeyVaultSecretProviderTests
 {
     private readonly Mock<IMemoryCache> _mockCache;
     private readonly Mock<ILogger<KeyVaultSecretProvider>> _mockLogger;

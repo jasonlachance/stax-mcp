@@ -42,17 +42,26 @@ public sealed class GetPaymentMethodTool
             });
         }
 
+        // Check cache first (isolate cache exceptions to allow API fallback)
+        var cacheKey = $"payment-method:{paymentMethodId}";
+        string? cachedData = null;
         try
         {
-            // Check cache first
-            var cacheKey = $"payment-method:{paymentMethodId}";
-            var cachedData = await _cache.GetStringAsync(cacheKey, cancellationToken);
+            cachedData = await _cache.GetStringAsync(cacheKey, cancellationToken);
+        }
+        catch (Exception ex)
+        {
+            _logger.LogWarning(ex, "Cache error retrieving payment method {PaymentMethodId}, will fetch from API", paymentMethodId);
+        }
 
-            if (!string.IsNullOrEmpty(cachedData))
-            {
-                _logger.LogInformation("Cache hit for payment method {PaymentMethodId}", paymentMethodId);
-                return cachedData;
-            }
+        if (!string.IsNullOrEmpty(cachedData))
+        {
+            _logger.LogInformation("Cache hit for payment method {PaymentMethodId}", paymentMethodId);
+            return cachedData;
+        }
+
+        try
+        {
 
             // Fetch from API
             _logger.LogInformation("Fetching payment method {PaymentMethodId} from Stax API", paymentMethodId);
@@ -81,7 +90,14 @@ public sealed class GetPaymentMethodTool
                 AbsoluteExpirationRelativeToNow = CacheDuration
             };
 
-            await _cache.SetStringAsync(cacheKey, jsonResult, cacheOptions, cancellationToken);
+            try
+            {
+                await _cache.SetStringAsync(cacheKey, jsonResult, cacheOptions, cancellationToken);
+            }
+            catch (Exception ex)
+            {
+                _logger.LogWarning(ex, "Failed to cache payment method {PaymentMethodId}, continuing without cache", paymentMethodId);
+            }
 
             _logger.LogInformation(
                 "Successfully retrieved payment method {PaymentMethodId} (Type: {Method}, Last4: {LastFour})",
