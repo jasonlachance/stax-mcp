@@ -251,9 +251,9 @@
       "tags": "[variables('commonTags')]"
     },
     {
-      "type": "Microsoft.Authorization/roleAssignments",
+      "type": "Microsoft.KeyVault/vaults/providers/roleAssignments",
       "apiVersion": "2022-04-01",
-      "name": "[guid(resourceGroup().id, variables('containerAppName'), '4633458b-17de-408a-b874-0445c86b69e6')]",
+      "name": "[concat(variables('keyVaultName'), '/Microsoft.Authorization/', guid(resourceGroup().id, variables('containerAppName'), '4633458b-17de-408a-b874-0445c86b69e6'))]",
       "dependsOn": [
         "[resourceId('Microsoft.App/containerApps', variables('containerAppName'))]",
         "[resourceId('Microsoft.KeyVault/vaults', variables('keyVaultName'))]"
@@ -261,25 +261,22 @@
       "properties": {
         "roleDefinitionId": "[subscriptionResourceId('Microsoft.Authorization/roleDefinitions', '4633458b-17de-408a-b874-0445c86b69e6')]",
         "principalId": "[reference(resourceId('Microsoft.App/containerApps', variables('containerAppName')), '2023-05-01', 'full').identity.principalId]",
-        "principalType": "ServicePrincipal",
-        "scope": "[resourceId('Microsoft.KeyVault/vaults', variables('keyVaultName'))]"
+        "principalType": "ServicePrincipal"
       }
     },
     {
-      "type": "Microsoft.Authorization/roleAssignments",
+      "type": "Microsoft.ContainerRegistry/registries/providers/roleAssignments",
       "apiVersion": "2022-04-01",
-      "name": "[guid(resourceGroup().id, variables('containerAppName'), '7f951dda-4ed3-4680-a7ca-43fe172d538d')]",
+      "name": "[concat(variables('containerRegistryName'), '/Microsoft.Authorization/', guid(resourceGroup().id, variables('containerAppName'), '7f951dda-4ed3-4680-a7ca-43fe172d538d'))]",
       "dependsOn": [
         "[resourceId('Microsoft.App/containerApps', variables('containerAppName'))]",
         "[resourceId('Microsoft.ContainerRegistry/registries', variables('containerRegistryName'))]"
-      ],
+      },
       "properties": {
         "roleDefinitionId": "[subscriptionResourceId('Microsoft.Authorization/roleDefinitions', '7f951dda-4ed3-4680-a7ca-43fe172d538d')]",
         "principalId": "[reference(resourceId('Microsoft.App/containerApps', variables('containerAppName')), '2023-05-01', 'full').identity.principalId]",
-        "principalType": "ServicePrincipal",
-        "scope": "[resourceId('Microsoft.ContainerRegistry/registries', variables('containerRegistryName'))]"
-      },
-      "tags": "[variables('commonTags')]"
+        "principalType": "ServicePrincipal"
+      }
     },
     {
       "type": "Microsoft.Insights/metricAlerts",
