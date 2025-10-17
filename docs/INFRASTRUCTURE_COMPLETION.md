@@ -298,11 +298,11 @@ docker-compose up -d
 ### Azure Resources (Estimated Monthly)
 
 - **Container Apps**: $30-150 (usage-based scaling)
-- **Redis Cache**: $75-200 (Standard 1GB tier optimized for production)
+- **Redis Enterprise Cache**: $8-12 (B0 SKU, 0.5 capacity - cost-optimized for development/staging)
 - **Key Vault**: $3-5 (operations-based)
 - **Application Insights**: $10-50 (data volume-based)
 - **Log Analytics**: $5-20 (90-day retention)
-- **Total Estimated**: $123-425/month (varies by usage)
+- **Total Estimated**: $56-237/month (varies by usage)
 
 **Note**: These estimates exclude Azure data egress charges, which vary based on outbound data transfer volumes. First 100 GB/month is free, then tiered pricing applies.
 

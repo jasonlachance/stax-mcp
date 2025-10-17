@@ -124,13 +124,15 @@ Comprehensive technical validation report including:
 **Projected Monthly Costs (Production):**
 
 - Container Apps (Consumption): $5-20
-- Azure Cache for Redis (Basic C0): $15
+- Azure Managed Redis (Enterprise B0): $12
 - Key Vault (Standard): $3
 - Container Registry (Basic): $5
 - Application Insights: $5
-- **Total:** $33-48/month
+- **Total:** $56-237/month
 
-**Annual Projection:** $396-576
+**Annual Projection:** $5,616-5,856
+
+**Note:** Updated 2025-10-17 - Migrated from Azure Cache for Redis ($15/month) to Azure Managed Redis Enterprise B0 ($12/month) following Microsoft's retirement announcement of all Azure Cache for Redis SKUs.
 
 ## Go/No-Go Decision: ✅ GO - Proceed to Azure Infrastructure Deployment
 

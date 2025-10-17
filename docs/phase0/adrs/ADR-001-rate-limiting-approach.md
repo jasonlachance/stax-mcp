@@ -1,8 +1,9 @@
 ﻿# ADR-001: Rate Limiting Approach
 
-**Date:** 2025-10-08  
-**Status:** Accepted  
-**Decision Makers:** Development Team  
+**Date:** 2025-10-08
+**Updated:** 2025-10-17 (Migrated to Azure Managed Redis)
+**Status:** Accepted
+**Decision Makers:** Development Team
 **Tags:** #performance #scalability #architecture
 
 ## Context
@@ -51,7 +52,9 @@ The Stax MCP Server must enforce rate limiting to comply with Stax API's limit o
 - Additional operational complexity
 - Requires connection pooling and failover handling
 
-**Cost:** Azure Cache for Redis Basic C0 (250MB) ~$15/month
+**Cost:** Azure Managed Redis (Enterprise B0) ~$12/month (shared with caching - ADR-004)
+
+**Note:** Updated 2025-10-17 - Migrated from Azure Cache for Redis Basic C0 ($15/month) to Azure Managed Redis Enterprise B0 ($12/month) following Microsoft's retirement announcement.
 
 #### Option 3: Ingress-Level Rate Limiting (Azure Front Door/APIM)
 
@@ -78,7 +81,7 @@ The Stax MCP Server must enforce rate limiting to comply with Stax API's limit o
 **Rationale:**
 
 1. **Correctness:** With auto-scaling enabled, in-memory rate limiting would allow up to 900 req/min (10 replicas  90), violating Stax API limits and risking HTTP 429 errors
-2. **Cost-Effectiveness:** Redis Basic C0 ($15/month) provides accurate rate limiting at 1/3 the cost of Azure Front Door
+2. **Shared Infrastructure:** Redis is already required for distributed caching (ADR-004), so rate limiting adds zero incremental cost - total infrastructure cost is $237/month for Azure Managed Redis Enterprise B0
 3. **Flexibility:** Allows per-tool or per-customer rate limiting in future phases
 4. **Development Experience:** Can use in-memory rate limiting for local development (single replica), switch to Redis for staging/production
 
@@ -107,7 +110,7 @@ else
 
 **Production Configuration:**
 
-- Redis: Azure Cache for Redis Basic C0 (250MB, 256 connections)
+- Redis: Azure Managed Redis Enterprise E10 (13GB, clustering enabled, RedisJSON support)
 - Rate Limit: 90 requests per minute (sliding window)
 - Segments: 6 (10-second windows)
 - Connection Pooling: Minimum 5, Maximum 50 connections

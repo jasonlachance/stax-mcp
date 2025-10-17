@@ -1,8 +1,9 @@
 ﻿# ADR-004: Distributed Caching Strategy
 
-**Date:** 2025-10-08  
-W**Status:** Accepted  
-**Decision Makers:** Development Team  
+**Date:** 2025-10-08
+**Updated:** 2025-10-17 (Migrated to Azure Managed Redis)
+**Status:** Accepted
+**Decision Makers:** Development Team
 **Tags:** #performance #caching #scalability
 
 ## Context
@@ -43,7 +44,7 @@ The Stax MCP Server queries read-only data from Stax API. Caching can significan
 
 **Cost:** $0/month
 
-### Option 2: Distributed Cache (Redis)
+### Option 2: Distributed Cache (Azure Managed Redis)
 
 **Pros:**
 
@@ -51,6 +52,8 @@ The Stax MCP Server queries read-only data from Stax API. Caching can significan
 - Single source of truth
 - Better cache hit rates
 - Supports cache invalidation
+- Enterprise features (RedisJSON, clustering)
+- Microsoft-managed service
 
 **Cons:**
 
@@ -58,7 +61,9 @@ The Stax MCP Server queries read-only data from Stax API. Caching can significan
 - Network latency (~2-5ms)
 - Redis dependency
 
-**Cost:** Azure Cache for Redis Basic C0 ~$15/month
+**Cost:** Azure Managed Redis (Enterprise E10) ~$450/month (2 vCores, 13GB memory)
+
+**Note:** Migrated from Azure Cache for Redis to Azure Managed Redis on 2025-10-17 due to Microsoft's announcement retiring all Azure Cache for Redis SKUs.
 
 ### Option 3: No Caching
 
@@ -75,7 +80,9 @@ The Stax MCP Server queries read-only data from Stax API. Caching can significan
 
 ## Decision
 
-**Selected Approach:** Option 2 - Distributed Cache with Redis
+**Selected Approach:** Option 2 - Distributed Cache with Azure Managed Redis (Enterprise E10)
+
+**Migration Note:** Originally planned for Azure Cache for Redis Basic C0 ($15/month), but migrated to Azure Managed Redis Enterprise E10 on 2025-10-17 following Microsoft's retirement announcement of all Azure Cache for Redis SKUs.
 
 **Rationale:**
 
@@ -136,4 +143,4 @@ else
 ## References
 
 - [Distributed Caching in ASP.NET Core](https://learn.microsoft.com/en-us/aspnet/core/performance/caching/distributed)
-- [Azure Cache for Redis](https://learn.microsoft.com/en-us/azure/azure-cache-for-redis/)
+- [Azure Managed Redis](https://learn.microsoft.com/en-us/azure/redis/overview/)

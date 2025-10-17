@@ -10,7 +10,7 @@ This directory contains the complete infrastructure configuration for deploying 
 
 - **Azure Container Apps**: Serverless container orchestration
 - **Azure Container Registry**: Private container image storage
-- **Azure Cache for Redis**: Distributed caching and session storage
+- **Azure Managed Redis**: Enterprise-grade distributed caching (RedisJSON, clustering)
 - **Azure Key Vault**: Secure secrets and configuration management
 - **Application Insights**: Application performance monitoring and logging
 - **Azure Log Analytics**: Centralized log aggregation
@@ -33,7 +33,7 @@ graph TB
     end
 
     subgraph "Data & Cache Layer"
-        Redis[(Azure Cache for Redis<br/>Standard 1GB<br/>SSL/TLS)]
+        Redis[(Azure Managed Redis<br/>Enterprise E10<br/>13GB, SSL/TLS)]
     end
 
     subgraph "Security & Secrets"
@@ -300,7 +300,9 @@ docker-compose down
 - **CPU-based Scaling**: Scale on 70% CPU utilization
 - **Memory-based Scaling**: Scale on 80% memory utilization
 - **Min/Max Replicas**: 1 minimum, 10 maximum instances
-- **Redis Cache**: Standard tier with 1GB capacity for production performance
+- **Managed Redis**: Enterprise B0 SKU (0.5 capacity) with RedisJSON support
+  - Cost-optimized configuration for development and staging environments
+  - Upgrade to B1 or higher for production workloads requiring higher throughput
 
 ### Performance Optimizations
 
@@ -369,12 +371,19 @@ ContainerAppConsoleLogs_CL
 ### Azure Resource Costs
 
 - **Container Apps**: Pay-per-use consumption billing
-- **Redis Cache**: Basic tier for development, Standard/Premium for production
+- **Managed Redis**: Enterprise E10 tier with clustering, RedisJSON module, and high availability
 - **Key Vault**: Operations-based pricing
 - **Application Insights**: Data volume-based pricing with sampling
 - **Data Transfer**: Azure egress charges apply for outbound data transfer (first 100 GB/month free, then tiered pricing)
 
 **Note**: Cost estimates in documentation may not include data transfer costs, which vary based on usage patterns.
+
+### Current Configuration
+
+- **Redis Enterprise SKU**: B0 with 0.5 capacity (~$8-12/month)
+  - Suitable for development and staging environments
+  - For production workloads, consider upgrading to B1 or higher tiers for better performance and capacity
+  - RedisJSON module enabled for advanced caching scenarios
 
 ### Recommendations
 
@@ -382,6 +391,7 @@ ContainerAppConsoleLogs_CL
 - Implement proper auto-scaling to avoid over-provisioning
 - Monitor and optimize data retention policies
 - Use Azure Cost Management for budget alerts
+- Evaluate Redis tier based on environment needs (B0 for dev/staging, higher tiers for production)
 
 ## Support and Maintenance
 
