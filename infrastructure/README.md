@@ -139,7 +139,7 @@ Edit `azure/parameters.json` to customize your deployment:
 ```json
 {
   "appName": "your-app-name",
-  "location": "East US 2",
+  "location": "West US 3",
   "environment": "prod",
   "containerImageTag": "latest"
 }
@@ -152,7 +152,7 @@ Edit `azure/parameters.json` to customize your deployment:
 cd infrastructure/azure
 
 # Run deployment script
-.\deploy.ps1 -ResourceGroupName "stax-mcp-rg" -Location "eastus2"
+.\deploy.ps1 -ResourceGroupName "stax-mcp-rg" -Location "westus3"
 ```
 
 The deployment script will:

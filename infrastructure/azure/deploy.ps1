@@ -4,7 +4,7 @@ param(
     [string]$Environment = "dev",
 
     [Parameter(Mandatory=$false)]
-    [string]$Location = "East US 2",
+    [string]$Location = "West US 3",
 
     [Parameter(Mandatory=$false)]
     [string]$ContainerImageTag = "latest",

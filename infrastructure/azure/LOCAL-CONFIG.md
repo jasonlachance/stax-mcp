@@ -21,7 +21,7 @@ This file explains how to configure your local Azure deployment parameters.
 
    ```powershell
    cd infrastructure\azure
-   .\deploy.ps1 -Environment dev
+   .\deploy.ps1 -Environment dev -Location "West US 3"
    ```
 
 ## File Structure
@@ -69,7 +69,7 @@ After configuring your local parameters:
 
 1. **Authenticate to Azure:** `az login`
 2. **Set subscription context:** `az account set --subscription YOUR_ID`
-3. **Run deployment:** `.\deploy.ps1 -Environment dev`
+3. **Run deployment:** `.\deploy.ps1 -Environment dev -Location "West US 3"`
 4. **Verify infrastructure:** Check Azure Portal for created resources
 
 ---
