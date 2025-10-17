@@ -53,10 +53,13 @@ if ($LASTEXITCODE -ne 0) {
 
 # Clean up existing role assignments for idempotent deployment
 Write-Host " Cleaning up existing role assignments for idempotent deployment..." -ForegroundColor Cyan
-$existingAssignments = az role assignment list --resource-group $ResourceGroupName --query "[?principalType=='ServicePrincipal'].id" --output tsv 2>$null
+# Get all role assignments in the resource group (including resource-scoped ones)
+$existingAssignments = az role assignment list --all --resource-group $ResourceGroupName --query "[?principalType=='ServicePrincipal'].id" --output tsv 2>$null
 if ($existingAssignments) {
+    $assignmentCount = ($existingAssignments | Measure-Object).Count
+    Write-Host "   Found $assignmentCount role assignment(s) to remove" -ForegroundColor Gray
     $existingAssignments | ForEach-Object {
-        Write-Host "   Removing role assignment: $_" -ForegroundColor Gray
+        Write-Host "   Removing: $_" -ForegroundColor Gray
         az role assignment delete --ids $_ 2>$null | Out-Null
     }
     Write-Host " Cleaned up existing role assignments" -ForegroundColor Green
