@@ -51,6 +51,19 @@ if ($LASTEXITCODE -ne 0) {
     exit 1
 }
 
+# Clean up existing role assignments for idempotent deployment
+Write-Host " Cleaning up existing role assignments for idempotent deployment..." -ForegroundColor Cyan
+$existingAssignments = az role assignment list --resource-group $ResourceGroupName --query "[?principalType=='ServicePrincipal'].id" --output tsv 2>$null
+if ($existingAssignments) {
+    $existingAssignments | ForEach-Object {
+        Write-Host "   Removing role assignment: $_" -ForegroundColor Gray
+        az role assignment delete --ids $_ 2>$null | Out-Null
+    }
+    Write-Host " Cleaned up existing role assignments" -ForegroundColor Green
+} else {
+    Write-Host " No existing role assignments to clean up" -ForegroundColor Gray
+}
+
 # Deploy ARM template
 Write-Host " Deploying infrastructure..." -ForegroundColor Cyan
 $deploymentName = "stax-mcp-deployment-$(Get-Date -Format 'yyyyMMdd-HHmmss')"
