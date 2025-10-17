@@ -10,24 +10,19 @@ COPY ["src/StaxMcp.Tools/StaxMcp.Tools.csproj", "StaxMcp.Tools/"]
 COPY ["Directory.Build.props", "./"]
 
 # Restore dependencies (cached layer)
-RUN dotnet restore "StaxMcp.Api/StaxMcp.Api.csproj" \
-    --runtime linux-x64
+RUN dotnet restore "StaxMcp.Api/StaxMcp.Api.csproj"
 
 # Copy source code
 COPY src/ .
 
 # Publish with production optimizations (per ADR-003)
+# Portable deployment (no runtime specified) for smaller image size
+# Framework-dependent: relies on runtime in aspnet base image
 RUN dotnet publish "StaxMcp.Api/StaxMcp.Api.csproj" \
     -c Release \
     -o /app/publish \
     --no-restore \
-    --runtime linux-x64 \
-    --self-contained false \
-    /p:PublishReadyToRun=true \
-    /p:PublishTrimmed=true \
-    /p:TrimMode=partial \
-    /p:DebuggerSupport=false \
-    /p:EnableCompressionInSingleFile=true
+    --self-contained false
 
 # Runtime stage - using Chiseled Ubuntu for smaller attack surface
 FROM mcr.microsoft.com/dotnet/aspnet:8.0-jammy-chiseled AS runtime
