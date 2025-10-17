@@ -11,11 +11,19 @@ using OpenTelemetry.Metrics;
 using Azure.Monitor.OpenTelemetry.Exporter;
 using Microsoft.Extensions.Options;
 using ModelContextProtocol;
+using Azure.Identity;
+using StackExchange.Redis;
+using Microsoft.Azure.StackExchangeRedis;
 
 var builder = WebApplication.CreateBuilder(args);
 
-// Configure OpenTelemetry
-var appInsightsConnection = builder.Configuration["ApplicationInsights:ConnectionString"];
+// Configure Application Insights options
+builder.Services.Configure<ApplicationInsightsOptions>(builder.Configuration.GetSection(ApplicationInsightsOptions.SectionName));
+
+// Get Application Insights connection string (supports file-based secrets)
+var appInsightsOptions = new ApplicationInsightsOptions();
+builder.Configuration.GetSection(ApplicationInsightsOptions.SectionName).Bind(appInsightsOptions);
+var appInsightsConnection = await appInsightsOptions.GetConnectionStringAsync();
 
 builder.Services.AddOpenTelemetry()
     .ConfigureResource(resource => OpenTelemetryConfiguration.ConfigureResource())
@@ -79,12 +87,26 @@ if (!string.IsNullOrWhiteSpace(redisConnection))
     });
 
     // Register Redis connection for rate limiting
-    builder.Services.AddSingleton<StackExchange.Redis.IConnectionMultiplexer>(sp =>
+    builder.Services.AddSingleton<IConnectionMultiplexer>(sp =>
     {
-        return StackExchange.Redis.ConnectionMultiplexer.Connect(redisConnection);
-    });
+        var logger = sp.GetRequiredService<ILogger<Program>>();
+        var configurationOptions = ConfigurationOptions.Parse(redisConnection);
 
-    // Add Redis instrumentation to OpenTelemetry
+        // Configure Azure managed identity authentication for Redis Cache
+        // When deployed to Azure with the ARM template's access policy assignment,
+        // the Redis connection will use managed identity authentication.
+        // The Microsoft.Azure.StackExchangeRedis package handles token acquisition
+        // transparently via ConfigureForAzure() when connecting to Azure Redis Cache.
+        // For local development (non-Azure endpoints), standard Redis connection is used.
+        if (configurationOptions.EndPoints.Any(e => e.ToString().Contains(".redis.cache.windows.net")))
+        {
+            configurationOptions.ConfigureForAzure(new DefaultAzureCredential());
+            logger.LogInformation("Configured Azure managed identity for Redis authentication");
+        }
+
+        logger.LogInformation("Configured Redis connection: {Endpoint}", configurationOptions.EndPoints.FirstOrDefault());
+        return ConnectionMultiplexer.Connect(configurationOptions);
+    });    // Add Redis instrumentation to OpenTelemetry
     // Note: This requires StackExchange.Redis connection to be available
 }
 else

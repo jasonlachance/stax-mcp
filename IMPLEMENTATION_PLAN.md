@@ -1,7 +1,7 @@
 # Stax Payments MCP Server - Implementation Plan (C# Read-Only)
 
-**Version**: 1.0  
-**Last Updated**: October 8, 2025  
+**Version**: 1.0
+**Last Updated**: October 8, 2025
 **Status**: Planning Phase
 
 ---
@@ -20,7 +20,7 @@
 - [10. Testing Strategy](#10-testing-strategy)
 - [11. Containerization](#11-containerization)
 - [12. Deployment Options](#12-deployment-options)
-- [13. Infrastructure as Code (Terraform)](#13-infrastructure-as-code-terraform)
+- [13. Infrastructure as Code (ARM Templates)](#13-infrastructure-as-code-arm-templates)
 - [14. Development Phases](#14-development-phases)
 - [15. Success Criteria](#15-success-criteria)
 - [16. Risk Management](#16-risk-management)
@@ -51,14 +51,16 @@ Create a **read-only** Model Context Protocol (MCP) server that exposes Stax API
 
 - **Language**: C# (.NET 8 or later)
 - **Framework**: ASP.NET Core Minimal API for MCP HTTP+SSE transport
-- **Containerization**: Docker with multi-stage builds
-- **Deployment**: Azure Container Apps with managed identity
-- **Infrastructure as Code**: Terraform for Azure resource provisioning
+- **Containerization**: Docker with multi-stage builds and Chiseled Ubuntu base images
+- **Deployment**: Azure Container Apps with managed identity and auto-scaling
+- **Infrastructure as Code**: ARM templates for Azure, Kubernetes manifests for K8s alternative
+- **Local Development**: Docker Compose with Docker secrets (file-based)
 - **Resilience**: Polly v8+ for retry policies, circuit breakers, and timeouts
-- **Secrets Management**: Azure Key Vault SDK for secure API key storage
+- **Secrets Management**: Azure Key Vault with RBAC, passwordless Redis authentication
+- **Caching & Rate Limiting**: Azure Cache for Redis with managed identity (no passwords)
 - **Observability**: OpenTelemetry with ASP.NET Core instrumentation
 - **HTTP Client**: `HttpClientFactory` with Polly integration
-- **Configuration**: `IConfiguration` with Azure App Configuration support
+- **Configuration**: `IConfiguration` with environment-specific settings
 - **JSON**: System.Text.Json for serialization
 - **Validation**: FluentValidation for query parameter validation
 
@@ -68,96 +70,45 @@ Create a **read-only** Model Context Protocol (MCP) server that exposes Stax API
 
 ### 2.1 Project Structure
 
-```text
-StaxMcp/
-├── Dockerfile                            # Multi-stage Docker build
-├── .dockerignore                         # Docker build exclusions
-├── terraform/                            # Infrastructure as Code
-│   ├── environments/
-│   │   ├── dev/
-│   │   │   ├── main.tf
-│   │   │   ├── variables.tf
-│   │   │   └── terraform.tfvars
-│   │   ├── staging/
-│   │   │   ├── main.tf
-│   │   │   ├── variables.tf
-│   │   │   └── terraform.tfvars
-│   │   └── prod/
-│   │       ├── main.tf
-│   │       ├── variables.tf
-│   │       └── terraform.tfvars
-│   ├── modules/
-│   │   ├── container-apps/
-│   │   │   ├── main.tf
-│   │   │   ├── variables.tf
-│   │   │   └── outputs.tf
-│   │   ├── key-vault/
-│   │   │   ├── main.tf
-│   │   │   ├── variables.tf
-│   │   │   └── outputs.tf
-│   │   ├── container-registry/
-│   │   │   ├── main.tf
-│   │   │   ├── variables.tf
-│   │   │   └── outputs.tf
-│   │   └── monitoring/
-│   │       ├── main.tf
-│   │       ├── variables.tf
-│   │       └── outputs.tf
-│   ├── backend.tf                        # Remote state configuration
-│   └── README.md                         # Terraform usage guide
-├── src/
-│   ├── StaxMcp.Api/                      # MCP Server API Project
-│   │   ├── Program.cs                    # Application entry point
-│   │   ├── appsettings.json             # Configuration
-│   │   ├── appsettings.Development.json
-│   │   ├── Endpoints/
-│   │   │   └── (Removed - SDK handles MCP endpoints via app.MapMcp())
-│   │   └── StaxMcp.Api.csproj
-│   │
-│   ├── StaxMcp.Core/                     # Core Business Logic
-│   │   ├── Models/
-│   │   │   ├── Payments/
-│   │   │   │   ├── Transaction.cs
-│   │   │   │   ├── TransactionQuery.cs
-│   │   │   │   ├── PaymentMethod.cs
-│   │   │   │   └── TransactionSummary.cs
-│   │   │   └── Invoices/
-│   │   │       ├── Invoice.cs
-│   │   │       ├── InvoiceQuery.cs
-│   │   │       ├── InvoiceItem.cs
-│   │   │       └── InvoiceStatus.cs
-│   │   ├── Services/
-│   │   │   ├── IStaxQueryService.cs
-│   │   │   └── StaxQueryService.cs      # Unified read-only service
-│   │   ├── Validation/
-│   │   │   └── QueryValidator.cs        # Query parameter validation
-│   │   └── StaxMcp.Core.csproj
-│   │
-│   ├── StaxMcp.Infrastructure/           # External Dependencies
-│   │   ├── Clients/
-│   │   │   ├── IStaxApiClient.cs
-│   │   │   ├── StaxApiClient.cs         # HTTP client wrapper (GET only)
-│   │   │   └── StaxApiOptions.cs        # Configuration model
-│   │   ├── KeyVault/
-│   │   │   ├── ISecretProvider.cs
-│   │   │   └── AzureKeyVaultProvider.cs # Key Vault integration
-│   │   ├── Resilience/
-│   │   │   ├── PollyPolicies.cs         # Polly policy definitions
-│   │   │   └── ResilienceOptions.cs     # Resilience configuration
-│   │   ├── Telemetry/
-│   │   │   ├── OpenTelemetryExtensions.cs
-│   │   │   └── ActivitySources.cs       # Custom activity sources
-│   │   └── StaxMcp.Infrastructure.csproj
-│   │
-│   └── StaxMcp.Tools/                    # MCP Tool Implementations
-│       ├── Payments/
-│       │   ├── GetTransactionTool.cs
-│       │   ├── ListTransactionsTool.cs
-│       │   ├── GetPaymentMethodTool.cs
-│       │   └── ListPaymentMethodsTool.cs
-│       ├── Invoices/
-│       │   ├── GetInvoiceTool.cs
-│       │   ├── ListInvoicesTool.cs
+```mermaid
+graph TD
+    Root["StaxMcp/"]
+
+    Root --> Dockerfile["Dockerfile<br/><i>Multi-stage Docker build</i>"]
+    Root --> Dockerignore[".dockerignore<br/><i>Docker build exclusions</i>"]
+    Root --> Infrastructure["infrastructure/<br/><i>Deployment Automation</i>"]
+    Root --> Src["src/"]
+
+    Infrastructure --> Azure["azure/<br/>ARM templates + deploy scripts"]
+    Infrastructure --> Docker["docker/<br/>Docker Compose + secrets"]
+    Infrastructure --> K8s["kubernetes/<br/>Manifests + RBAC"]
+    Infrastructure --> InfraRead["README.md<br/><i>Complete setup guide</i>"]
+
+
+
+    Src --> Api["StaxMcp.Api/<br/><i>MCP Server API Project</i>"]
+    Src --> Core["StaxMcp.Core/<br/><i>Core Business Logic</i>"]
+    Src --> Infra["StaxMcp.Infrastructure/<br/><i>External Dependencies</i>"]
+    Src --> Tools["StaxMcp.Tools/<br/><i>MCP Tool Implementations</i>"]
+
+    Api --> ApiFiles["Program.cs<br/>appsettings.json<br/>StaxMcp.Api.csproj"]
+
+    Core --> CoreMod["Models/"]
+    Core --> CoreSvc["Services/<br/>IStaxQueryService.cs<br/>StaxQueryService.cs"]
+    Core --> CoreVal["Validation/<br/>QueryValidator.cs"]
+    Core --> CoreProj["StaxMcp.Core.csproj"]
+
+    CoreMod --> Pay["Payments/<br/>Transaction.cs<br/>TransactionQuery.cs<br/>PaymentMethod.cs<br/>TransactionSummary.cs"]
+    CoreMod --> Inv["Invoices/<br/>Invoice.cs<br/>InvoiceQuery.cs<br/>InvoiceItem.cs<br/>InvoiceStatus.cs"]
+
+    Infra --> InfraClient["Clients/<br/>IStaxApiClient.cs<br/>StaxApiClient.cs<br/>StaxApiOptions.cs"]
+    Infra --> InfraKV["KeyVault/<br/>ISecretProvider.cs<br/>AzureKeyVaultProvider.cs"]
+    Infra --> InfraRes["Resilience/<br/>PollyPolicies.cs<br/>ResilienceOptions.cs"]
+    Infra --> InfraTel["Telemetry/<br/>OpenTelemetryExtensions.cs<br/>ActivitySources.cs"]
+    Infra --> InfraProj["StaxMcp.Infrastructure.csproj"]
+
+    Tools --> ToolsPay["Payments/<br/>GetTransactionTool.cs<br/>ListTransactionsTool.cs<br/>GetPaymentMethodTool.cs<br/>ListPaymentMethodsTool.cs"]
+    Tools --> ToolsInv["Invoices/<br/>GetInvoiceTool.cs<br/>ListInvoicesTool.cs
 │       │   └── GetInvoiceStatusTool.cs
 │       ├── Reports/
 │       │   ├── GetPaymentSummaryTool.cs  # Aggregated payment data
@@ -267,7 +218,7 @@ public class AzureKeyVaultProvider : ISecretProvider
         {
             Retry = { MaxRetries = 3, Delay = TimeSpan.FromSeconds(1) }
         });
-        
+
         _secretClient = new SecretClient(new Uri(vaultUri), credential);
         _secretCache = memoryCache;
         _logger = logger;
@@ -280,17 +231,17 @@ public class AzureKeyVaultProvider : ISecretProvider
             async entry =>
             {
                 entry.AbsoluteExpirationRelativeToNow = CacheDuration;
-                
+
                 try
                 {
                     var secret = await _secretClient.GetSecretAsync(
-                        secretName, 
+                        secretName,
                         cancellationToken: cancellationToken);
-                    
+
                     _logger.LogInformation(
                         "Retrieved secret {SecretName} from Key Vault",
                         secretName);
-                    
+
                     return secret.Value.Value;
                 }
                 catch (RequestFailedException ex) when (ex.Status == 404)
@@ -402,7 +353,7 @@ builder.Services.AddHttpClient<IStaxApiClient, StaxApiClient>()
                 UseJitter = true,
                 ShouldHandle = new PredicateBuilder<HttpResponseMessage>()
                     .Handle<HttpRequestException>()
-                    .HandleResult(response => 
+                    .HandleResult(response =>
                         response.StatusCode == HttpStatusCode.TooManyRequests ||
                         response.StatusCode >= HttpStatusCode.InternalServerError),
                 OnRetry = args =>
@@ -423,7 +374,7 @@ builder.Services.AddHttpClient<IStaxApiClient, StaxApiClient>()
                 BreakDuration = options.CircuitBreaker.BreakDuration,
                 ShouldHandle = new PredicateBuilder<HttpResponseMessage>()
                     .Handle<HttpRequestException>()
-                    .HandleResult(response => 
+                    .HandleResult(response =>
                         response.StatusCode >= HttpStatusCode.InternalServerError),
                 OnOpened = args =>
                 {
@@ -576,7 +527,7 @@ builder.Services.AddRateLimiter(options =>
 ```csharp
 public static class ActivitySources
 {
-    private static readonly string Version = 
+    private static readonly string Version =
         typeof(ActivitySources).Assembly
             .GetName()
             .Version?
@@ -650,24 +601,24 @@ public async Task<Transaction> GetTransactionAsync(string id, CancellationToken 
 ```csharp
 // ✅ GOOD: Propagate cancellation tokens through entire call chain
 public async Task<IEnumerable<Transaction>> ListTransactionsAsync(
-    TransactionQuery query, 
+    TransactionQuery query,
     CancellationToken cancellationToken)
 {
     // Validate with cancellation support
     await _validator.ValidateAndThrowAsync(query, cancellationToken);
-    
+
     // Check cache with cancellation
     var cacheKey = CacheKeyBuilder.BuildTransactionListKey(query);
     var cached = await _cache.GetOrCreateAsync(
         cacheKey,
         async () => await FetchFromApiAsync(query, cancellationToken),
         TimeSpan.FromMinutes(5));
-    
+
     return cached;
 }
 
 private async Task<IEnumerable<Transaction>> FetchFromApiAsync(
-    TransactionQuery query, 
+    TransactionQuery query,
     CancellationToken cancellationToken)
 {
     // API client call with cancellation
@@ -718,53 +669,53 @@ public record Transaction
 {
     [Required]
     public string Id { get; init; } = string.Empty;
-    
+
     [Required]
     public string PaymentMethodId { get; init; } = string.Empty;
-    
+
     [Range(0, int.MaxValue)]
     public int Total { get; init; }
-    
+
     [Required]
     public string Status { get; init; } = string.Empty;
-    
+
     [Required]
     public string Type { get; init; } = string.Empty;
-    
+
     public DateTime CreatedAt { get; init; }
-    
+
     public DateTime UpdatedAt { get; init; }
-    
+
     public bool IsVoided { get; init; }
-    
+
     public bool IsRefunded { get; init; }
-    
+
     public bool IsRefundable { get; init; }
-    
+
     // Customer and invoice relationships critical for migration
     public string? CustomerId { get; init; }
-    
+
     public string? InvoiceId { get; init; }
-    
+
     public string? ParentId { get; init; } // For refunds/voids tracking
-    
+
     // Additional transaction details
     public string Method { get; init; } = "card"; // card, bank, etc.
-    
+
     public string? Reference { get; init; } // External reference number
-    
+
     public int AuthorizedAmount { get; init; }
-    
+
     public DateTime? BatchedAt { get; init; }
-    
+
     // Card details (if applicable)
     public string? LastFour { get; init; }
-    
+
     public string? CardBrand { get; init; }
-    
+
     // Metadata for custom fields and QuickBooks integration
     public Dictionary<string, object> Meta { get; init; } = new();
-    
+
     // Nested customer data for efficiency
     public TransactionCustomer? Customer { get; init; }
 }
@@ -789,56 +740,56 @@ public record Invoice
     [Required]
     [StringLength(100, MinimumLength = 1)]
     public string Id { get; init; } = string.Empty;
-    
+
     [Required]
     [StringLength(100, MinimumLength = 1)]
     public string CustomerId { get; init; } = string.Empty;
-    
+
     [Required]
     [MinLength(1, ErrorMessage = "Invoice must have at least one item")]
     public List<InvoiceItem> Items { get; init; } = new();
-    
+
     [Range(0, int.MaxValue)]
     public int Total { get; init; }
-    
+
     [Range(0, int.MaxValue)]
     public int Subtotal { get; init; }
-    
+
     [Range(0, int.MaxValue)]
     public int Tax { get; init; }
-    
+
     [Range(0, int.MaxValue)]
     public int Discount { get; init; }
-    
+
     [Required]
     public InvoiceStatus Status { get; init; }
-    
+
     public DateTime CreatedAt { get; init; }
-    
+
     public DateTime UpdatedAt { get; init; }
-    
+
     public DateTime? DueDate { get; init; }
-    
+
     // Invoice lifecycle timestamps critical for migration
     public DateTime? SentAt { get; init; }
-    
+
     public DateTime? ViewedAt { get; init; }
-    
+
     public DateTime? PaidAt { get; init; }
-    
+
     public DateTime? DeletedAt { get; init; }
-    
+
     // Additional invoice details
     public string? Memo { get; init; }
-    
+
     public string? Url { get; init; } // Hosted invoice URL
-    
+
     // Metadata for custom fields and QuickBooks integration
     public Dictionary<string, object> Meta { get; init; } = new();
-    
+
     // Payment tracking for migration reconciliation
     public List<string> PaymentIds { get; init; } = new();
-    
+
     // Nested customer data for efficiency
     public InvoiceCustomer? Customer { get; init; }
 }
@@ -856,27 +807,27 @@ public record InvoiceCustomer
 public record InvoiceItem
 {
     public string? Id { get; init; }
-    
+
     [Required]
     [StringLength(200, MinimumLength = 1)]
     public string Description { get; init; } = string.Empty;
-    
+
     [Range(1, int.MaxValue)]
     public int Quantity { get; init; }
-    
+
     [Range(0, int.MaxValue)]
     public int UnitPrice { get; init; }
-    
+
     [Range(0, int.MaxValue)]
     public int Total { get; init; }
-    
+
     // Catalog integration for migration
     public string? ItemId { get; init; }
-    
+
     public DateTime? CreatedAt { get; init; }
-    
+
     public DateTime? UpdatedAt { get; init; }
-    
+
     // Metadata for custom fields
     public Dictionary<string, object> Meta { get; init; } = new();
 }
@@ -903,44 +854,44 @@ public record PaymentMethod
 {
     [Required]
     public string Id { get; init; } = string.Empty;
-    
+
     [Required]
     public string CustomerId { get; init; } = string.Empty;
-    
+
     [Required]
     public string Method { get; init; } = string.Empty;
-    
+
     public string? PersonName { get; init; }
-    
+
     public string? CardType { get; init; }
-    
+
     public string? CardLastFour { get; init; }
-    
+
     public string? CardExp { get; init; }
-    
+
     public string? BankName { get; init; }
-    
+
     public string? BankType { get; init; }
-    
+
     public string? BankHolderType { get; init; }
-    
+
     public string? BankLastFour { get; init; }
-    
+
     public string? BinType { get; init; }
-    
+
     [Required]
     public DateTime CreatedAt { get; init; }
-    
+
     public DateTime UpdatedAt { get; init; }
-    
+
     public DateTime? DeletedAt { get; init; }
-    
+
     public bool IsDefault { get; init; }
-    
+
     public string Nickname { get; init; } = string.Empty;
-    
+
     public Dictionary<string, object> Meta { get; init; } = new();
-    
+
     public PaymentMethodCustomer? Customer { get; init; }
 }
 
@@ -1046,7 +997,7 @@ public class DistributedResponseCache : IResponseCache
     public async Task<T?> GetOrCreateAsync<T>(string key, Func<Task<T>> factory, TimeSpan? expiration)
     {
         var cachedBytes = await _cache.GetAsync(key);
-        
+
         if (cachedBytes != null)
         {
             var cachedJson = System.Text.Encoding.UTF8.GetString(cachedBytes);
@@ -1054,17 +1005,17 @@ public class DistributedResponseCache : IResponseCache
         }
 
         var value = await factory();
-        
+
         if (value != null)
         {
             var json = System.Text.Json.JsonSerializer.Serialize(value);
             var bytes = System.Text.Encoding.UTF8.GetBytes(json);
-            
+
             var options = new DistributedCacheEntryOptions
             {
                 AbsoluteExpirationRelativeToNow = expiration ?? TimeSpan.FromMinutes(5)
             };
-            
+
             await _cache.SetAsync(key, bytes, options);
         }
 
@@ -1079,10 +1030,10 @@ public class DistributedResponseCache : IResponseCache
 public static class CacheKeyBuilder
 {
     public static string BuildTransactionKey(string id) => $"transaction:{id}";
-    
+
     public static string BuildTransactionListKey(TransactionQuery query)
         => $"transactions:{ComputeHash(query)}";
-    
+
     private static string ComputeHash(object obj)
     {
         var json = System.Text.Json.JsonSerializer.Serialize(obj);
@@ -1358,8 +1309,8 @@ builder.Services
 builder.Services.AddHealthChecks()
     .AddCheck<KeyVaultHealthCheck>("keyvault", tags: new[] { "ready" })
     .AddRedis(
-        builder.Configuration.GetConnectionString("Redis") ?? "", 
-        name: "redis", 
+        builder.Configuration.GetConnectionString("Redis") ?? "",
+        name: "redis",
         tags: new[] { "ready", "cache" });
 
 // 12. Build Application
@@ -1394,7 +1345,7 @@ using (var scope = app.Services.CreateScope())
 {
     var secretProvider = scope.ServiceProvider.GetRequiredService<ISecretProvider>();
     var logger = scope.ServiceProvider.GetRequiredService<ILogger<Program>>();
-    
+
     try
     {
         logger.LogInformation("Pre-fetching API key from Key Vault...");
@@ -1546,8 +1497,8 @@ builder.Services
 builder.Services.AddHealthChecks()
     .AddCheck<KeyVaultHealthCheck>("keyvault", tags: new[] { "ready" })
     .AddRedis(
-        builder.Configuration.GetConnectionString("Redis") ?? "", 
-        name: "redis", 
+        builder.Configuration.GetConnectionString("Redis") ?? "",
+        name: "redis",
         tags: new[] { "ready", "cache" });
 
 // 12. Build Application
@@ -1582,7 +1533,7 @@ using (var scope = app.Services.CreateScope())
 {
     var secretProvider = scope.ServiceProvider.GetRequiredService<ISecretProvider>();
     var logger = scope.ServiceProvider.GetRequiredService<ILogger<Program>>();
-    
+
     try
     {
         logger.LogInformation("Pre-fetching API key from Key Vault...");
@@ -1769,11 +1720,11 @@ builder.Configuration.AddAzureAppConfiguration(options =>
 
 **Infrastructure as Code Setup:**
 
-- ✅ Initialize Terraform project structure
-- ✅ Create dev environment Terraform configuration
-- ✅ Validate Terraform can provision Container Apps environment
-- ✅ Document Terraform state management strategy (Azure Storage)
-- ✅ Create Terraform backend bootstrap script (chicken-and-egg resolution)
+- ✅ Create ARM template structure with complete Azure resources
+- ✅ Implement parameterized templates for dev/staging/prod environments
+- ✅ Add PowerShell deployment automation with validation
+- ✅ Implement passwordless authentication for all services (managed identity)
+- ✅ Create comprehensive infrastructure documentation
 
 **Security Validation:**
 
@@ -1791,13 +1742,18 @@ builder.Configuration.AddAzureAppConfiguration(options =>
   - ✅ ADR-002: MCP SDK Selection
   - ✅ ADR-004: Distributed Caching Strategy
   - ✅ ADR-005: Health Check Strategy
+  - ✅ ADR-006: Passwordless Redis Authentication (Managed Identity)
+  - ✅ ADR-007: Docker Compose Health Check Strategy (Orchestrator-level probes)
+- ✅ Complete infrastructure implementation (**See infrastructure/ directory**)
+  - ✅ Azure ARM templates with passwordless authentication
+  - ✅ Kubernetes deployment manifests with RBAC
+  - ✅ Docker Compose with Docker secrets
+  - ✅ PowerShell deployment automation with health validation
+  - ✅ Comprehensive infrastructure documentation and troubleshooting guides
 
 **Phase 1 ADRs (Planned):**
 
 - 📋 ADR-003: Container Performance Optimization (Phase 1 Week 1 - before Dockerfile work)
-- ✅ ADR-004: Distributed Caching Strategy
-- ✅ ADR-005: Health Check Strategy
-- ⏳ Terraform bootstrap script and documentation (In progress)
 - ✅ Go/no-go recommendation for Phase 1 (**GO - See PHASE0-SUMMARY.md**)
 
 ### Phase 1: Foundation & Infrastructure (Sprint 1)
@@ -1864,19 +1820,19 @@ builder.Configuration.AddAzureAppConfiguration(options =>
 - ✅ Finalize health check endpoints
 - ✅ End-to-end integration testing
 - ✅ Create comprehensive documentation
-- ✅ Complete Terraform modules for all environments (dev, staging, prod)
-- ✅ Set up Terraform remote state in Azure Storage
-- ✅ Create Terraform CI/CD pipeline (plan on PR, apply on merge)
-- ✅ Provision dev environment with Terraform
+- ✅ Complete ARM templates for all environments (dev, staging, prod)
+- ✅ Create PowerShell deployment scripts with health validation
+- ✅ Create GitHub Actions CI/CD pipeline for automated deployments
+- ✅ Provision dev environment with ARM templates
 - ✅ Set up CI/CD pipeline with container builds
-- ✅ Push Docker images to Azure Container Registry (provisioned by Terraform)
-- ✅ Deploy application to Container Apps (provisioned by Terraform)
-- ✅ Verify managed identity and Key Vault access (configured by Terraform)
-- ✅ Configure Application Insights (provisioned by Terraform)
+- ✅ Push Docker images to Azure Container Registry (provisioned by ARM)
+- ✅ Deploy application to Container Apps (provisioned by ARM)
+- ✅ Verify managed identity and Key Vault access (configured by ARM)
+- ✅ Configure Application Insights (provisioned by ARM)
 - ✅ Set up container image vulnerability scanning
-- ✅ Configure auto-scaling rules (defined in Terraform)
-- ✅ Provision staging and prod environments with Terraform
-- ✅ Document Terraform deployment runbook
+- ✅ Configure auto-scaling rules (defined in ARM)
+- ✅ Provision staging and prod environments with ARM templates
+- ✅ Document ARM deployment runbook
 
 ---
 
@@ -2344,508 +2300,378 @@ az webapp deploy --resource-group rg-stax-mcp --name stax-mcp --src-path ./publi
 
 ---
 
-## 13. Infrastructure as Code (Terraform)
+## 13. Infrastructure as Code (ARM Templates)
 
-### 13.1 Terraform Strategy
+### 13.1 ARM Template Strategy
 
 **Design Principles:**
 
 - **Environment Isolation**: Each environment (dev/staging/prod) is completely self-contained in a single resource group
 - **Single Resource Group**: All Azure resources for an environment exist in one resource group for easy management and cleanup
-- **Reusable Modules**: Shared modules for common infrastructure patterns
-- **Remote State**: Azure Storage backend for team collaboration (separate from application resource groups)
-- **Least Privilege**: Managed identities and RBAC defined in code
+- **Parameterization**: Environment-specific configuration via parameter files
+- **Passwordless Security**: Managed identities and RBAC throughout - zero secrets in configuration
 - **Immutable Infrastructure**: Treat infrastructure as disposable and reproducible
 - **Environment Separation**: No shared resources between environments - complete isolation for safety
+- **Azure-Native**: Direct Azure API access ensures immediate feature availability (e.g., Redis API 2024-03-01)
 
-### 13.2 Module Structure
+#### Future Consideration: Migration to Bicep
 
-**Core Modules:**
+While ARM templates provide a solid foundation, consider migrating to Bicep in the future for improved developer experience:
 
-**1. Container Apps Module** (`modules/container-apps/`)
+- ✅ **When to consider**: Infrastructure complexity increases significantly (10+ resources, frequent changes)
+- ✅ **Migration effort**: Automated decompiler available (`az bicep decompile`), 4-7 hours for cleanup and testing
+- ✅ **Benefits**: Cleaner syntax, symbolic references, strong type safety, automatic dependency management
+- ✅ **Zero risk**: Bicep compiles to ARM JSON - same deployment engine, same API version support
+- ✅ **Immediate value**: 75% reduction in code verbosity, better IntelliSense, easier code reviews
+- ❌ **Not urgent now**: Current ARM implementation is production-ready with only 7 resources
 
-```hcl
-# Provisions:
-# - Container Apps Environment
-# - Container App with managed identity
-# - Ingress configuration
-# - Auto-scaling rules
-# - Environment variables and secrets references
+### 13.2 ARM Template Structure
 
-resource "azurerm_container_app_environment" "main" {
-  name                = var.environment_name
-  location            = var.location
-  resource_group_name = var.resource_group_name
-  
-  log_analytics_workspace_id = var.log_analytics_workspace_id
-}
+**Location**: `infrastructure/azure/`
 
-resource "azurerm_container_app" "main" {
-  name                         = var.app_name
-  container_app_environment_id = azurerm_container_app_environment.main.id
-  resource_group_name          = var.resource_group_name
-  revision_mode                = "Single"
-  
-  identity {
-    type = "SystemAssigned"
-  }
-  
-  template {
-    min_replicas = var.min_replicas
-    max_replicas = var.max_replicas
-    
-    container {
-      name   = "stax-mcp"
-      image  = var.container_image
-      cpu    = var.cpu
-      memory = var.memory
-      
-      env {
-        name  = "AzureKeyVault__VaultUri"
-        value = var.key_vault_uri
+**Core Template** (`template.json`):
+
+The main ARM template provisions all resources for an environment in a single deployment:
+
+- **Log Analytics Workspace** - Centralized logging and diagnostics
+- **Application Insights** - Application performance monitoring and telemetry
+- **Azure Cache for Redis** - Distributed caching and rate limiting with passwordless authentication (API 2024-03-01)
+- **Azure Key Vault** - Secure secrets storage with RBAC access
+- **Container Registry** - Docker image storage with managed identity access
+- **Container Apps Environment** - Serverless container hosting platform
+- **Container App** - Application deployment with auto-scaling (1-10 replicas)
+- **Role Assignments** - RBAC permissions for managed identity access to ACR, Key Vault, and Redis
+
+**Key Features**:
+
+```json
+{
+  "resources": [
+    {
+      "type": "Microsoft.App/containerApps",
+      "identity": {
+        "type": "SystemAssigned"
+      },
+      "properties": {
+        "configuration": {
+          "ingress": {
+            "external": true,
+            "targetPort": 8080
+          }
+        },
+        "template": {
+          "scale": {
+            "minReplicas": 1,
+            "maxReplicas": 10,
+            "rules": [
+              {
+                "name": "http-scaling",
+                "http": {
+                  "metadata": {
+                    "concurrentRequests": "100"
+                  }
+                }
+              }
+            ]
+          }
+        }
       }
     }
-  }
-  
-  ingress {
-    external_enabled = true
-    target_port      = 8080
-    
-    traffic_weight {
-      percentage      = 100
-      latest_revision = true
-    }
-  }
-}
-```
-
-**2. Key Vault Module** (`modules/key-vault/`)
-
-```hcl
-# Provisions:
-# - Azure Key Vault
-# - Access policies for managed identities
-# - Soft-delete and purge protection
-# - Network rules (if required)
-
-resource "azurerm_key_vault" "main" {
-  name                        = var.key_vault_name
-  location                    = var.location
-  resource_group_name         = var.resource_group_name
-  tenant_id                   = var.tenant_id
-  sku_name                    = "standard"
-  soft_delete_retention_days  = 90
-  purge_protection_enabled    = true
-  
-  network_acls {
-    default_action = "Allow"  # Adjust for production
-    bypass         = "AzureServices"
-  }
-}
-
-resource "azurerm_key_vault_access_policy" "container_app" {
-  key_vault_id = azurerm_key_vault.main.id
-  tenant_id    = var.tenant_id
-  object_id    = var.container_app_identity_id
-  
-  secret_permissions = [
-    "Get",
-    "List"
   ]
 }
 ```
 
-**3. Container Registry Module** (`modules/container-registry/`)
+**Security Architecture**:
 
-```hcl
-# Provisions:
-# - Azure Container Registry
-# - Admin user (disabled, use managed identity)
-# - ACR pull role assignment for container app
+- **Zero Secrets**: All authentication uses managed identity - no connection strings or passwords
+- **Redis Authentication**: Passwordless via access policy assignments (RedisContributor role)
+- **Key Vault RBAC**: Key Vault Secrets User role for runtime secret access
+- **ACR Access**: AcrPull role assignment for image deployment
 
-resource "azurerm_container_registry" "main" {
-  name                = var.registry_name
-  resource_group_name = var.resource_group_name
-  location            = var.location
-  sku                 = var.sku
-  admin_enabled       = false
-}
+### 13.3 Parameter Files
 
-resource "azurerm_role_assignment" "acr_pull" {
-  scope                = azurerm_container_registry.main.id
-  role_definition_name = "AcrPull"
-  principal_id         = var.container_app_identity_id
-}
-```
+**Environment Configuration** (`parameters.<env>.json`):
 
-**4. Monitoring Module** (`modules/monitoring/`)
+Each environment (dev, staging, prod) uses a separate parameter file with environment-specific values:
 
-```hcl
-# Provisions:
-# - Log Analytics Workspace
-# - Application Insights
-# - Diagnostic settings
-# - Alert rules for critical metrics
+**Development** (`parameters.dev.json`):
 
-resource "azurerm_log_analytics_workspace" "main" {
-  name                = var.workspace_name
-  location            = var.location
-  resource_group_name = var.resource_group_name
-  sku                 = "PerGB2018"
-  retention_in_days   = var.retention_days
-}
-
-resource "azurerm_application_insights" "main" {
-  name                = var.app_insights_name
-  location            = var.location
-  resource_group_name = var.resource_group_name
-  workspace_id        = azurerm_log_analytics_workspace.main.id
-  application_type    = "web"
-}
-```
-
-### 13.3 Environment Configuration
-
-**Development Environment** (`environments/dev/main.tf`):
-
-```hcl
-terraform {
-  required_version = ">= 1.5.0"
-  
-  required_providers {
-    azurerm = {
-      source  = "hashicorp/azurerm"
-      version = "~> 3.80"
-    }
-  }
-  
-  backend "azurerm" {
-    resource_group_name  = "rg-terraform-state"
-    storage_account_name = "staxmcptfstate"
-    container_name       = "tfstate"
-    key                  = "dev.terraform.tfstate"
-  }
-}
-
-provider "azurerm" {
-  features {
-    key_vault {
-      purge_soft_delete_on_destroy = false
+```json
+{
+  "$schema": "https://schema.management.azure.com/schemas/2019-04-01/deploymentParameters.json#",
+  "contentVersion": "1.0.0.0",
+  "parameters": {
+    "environment": {
+      "value": "dev"
+    },
+    "location": {
+      "value": "eastus"
+    },
+    "containerAppMinReplicas": {
+      "value": 1
+    },
+    "containerAppMaxReplicas": {
+      "value": 3
+    },
+    "containerAppCpu": {
+      "value": "0.5"
+    },
+    "containerAppMemory": {
+      "value": "1Gi"
+    },
+    "redisSku": {
+      "value": "Basic"
+    },
+    "redisCapacity": {
+      "value": 0
+    },
+    "keyVaultSku": {
+      "value": "standard"
+    },
+    "containerRegistrySku": {
+      "value": "Basic"
     }
   }
 }
+```
 
-# Single resource group contains ALL resources for this environment
-# This makes the environment completely self-contained and easy to manage
-module "resource_group" {
-  source   = "../../modules/resource-group"
-  name     = "rg-stax-mcp-dev"  # All dev resources go here
-  location = "eastus"
-  
-  tags = {
-    Environment = "Development"
-    Project     = "StaxMCP"
-    ManagedBy   = "Terraform"
+**Production** (`parameters.prod.json`):
+
+```json
+{
+  "$schema": "https://schema.management.azure.com/schemas/2019-04-01/deploymentParameters.json#",
+  "contentVersion": "1.0.0.0",
+  "parameters": {
+    "environment": {
+      "value": "prod"
+    },
+    "location": {
+      "value": "eastus"
+    },
+    "containerAppMinReplicas": {
+      "value": 3
+    },
+    "containerAppMaxReplicas": {
+      "value": 10
+    },
+    "containerAppCpu": {
+      "value": "1.0"
+    },
+    "containerAppMemory": {
+      "value": "2Gi"
+    },
+    "redisSku": {
+      "value": "Standard"
+    },
+    "redisCapacity": {
+      "value": 1
+    },
+    "keyVaultSku": {
+      "value": "premium"
+    },
+    "containerRegistrySku": {
+      "value": "Standard"
+    }
   }
-}
-
-# All subsequent resources use the same resource group
-module "monitoring" {
-  source              = "../../modules/monitoring"
-  workspace_name      = "law-stax-mcp-dev"
-  app_insights_name   = "appi-stax-mcp-dev"
-  resource_group_name = module.resource_group.name  # Same RG
-  location            = module.resource_group.location
-  retention_days      = 30
-}
-
-module "key_vault" {
-  source              = "../../modules/key-vault"
-  key_vault_name      = "kv-stax-mcp-dev"
-  resource_group_name = module.resource_group.name  # Same RG
-  location            = module.resource_group.location
-  tenant_id           = var.tenant_id
-}
-
-module "container_registry" {
-  source              = "../../modules/container-registry"
-  registry_name       = "acrstaxmcpdev"
-  resource_group_name = module.resource_group.name  # Same RG
-  location            = module.resource_group.location
-  sku                 = "Basic"
-}
-
-module "container_apps" {
-  source                        = "../../modules/container-apps"
-  environment_name              = "cae-stax-mcp-dev"
-  app_name                      = "ca-stax-mcp-dev"
-  resource_group_name           = module.resource_group.name  # Same RG
-  location                      = module.resource_group.location
-  log_analytics_workspace_id    = module.monitoring.workspace_id
-  container_image               = "${module.container_registry.login_server}/stax-mcp:latest"
-  key_vault_uri                 = module.key_vault.vault_uri
-  min_replicas                  = 1
-  max_replicas                  = 3
-  cpu                           = 0.5
-  memory                        = "1Gi"
-}
-
-# Grant Container App access to Key Vault (within same RG)
-module "key_vault_access" {
-  source                   = "../../modules/key-vault-access"
-  key_vault_id             = module.key_vault.id
-  tenant_id                = var.tenant_id
-  container_app_identity_id = module.container_apps.identity_principal_id
-}
-
-# Grant Container App ACR pull permissions (within same RG)
-module "acr_access" {
-  source                   = "../../modules/acr-access"
-  registry_id              = module.container_registry.id
-  container_app_identity_id = module.container_apps.identity_principal_id
 }
 ```
 
 **Resource Group Organization:**
 
-```text
-rg-stax-mcp-dev/              # Single resource group for dev
-├── law-stax-mcp-dev          # Log Analytics Workspace
-├── appi-stax-mcp-dev         # Application Insights
-├── kv-stax-mcp-dev           # Key Vault
-├── acrstaxmcpdev             # Container Registry
-├── cae-stax-mcp-dev          # Container Apps Environment
-└── ca-stax-mcp-dev           # Container App
+```mermaid
+graph TB
+    subgraph Dev["rg-stax-mcp-dev<br/><i>Single resource group for dev</i>"]
+        DevLaw["law-stax-mcp-dev<br/><i>Log Analytics Workspace</i>"]
+        DevAppI["appi-stax-mcp-dev<br/><i>Application Insights</i>"]
+        DevRedis["redis-stax-mcp-dev<br/><i>Azure Cache for Redis</i>"]
+        DevKV["kv-stax-mcp-dev<br/><i>Key Vault</i>"]
+        DevACR["acrstaxmcpdev<br/><i>Container Registry</i>"]
+        DevCAE["cae-stax-mcp-dev<br/><i>Container Apps Environment</i>"]
+        DevCA["ca-stax-mcp-dev<br/><i>Container App</i>"]
+    end
 
-rg-stax-mcp-staging/          # Single resource group for staging
-├── law-stax-mcp-staging
-├── appi-stax-mcp-staging
-├── kv-stax-mcp-staging
-├── acrstaxmcpstaging
-├── cae-stax-mcp-staging
-└── ca-stax-mcp-staging
+    subgraph Staging["rg-stax-mcp-staging<br/><i>Single resource group for staging</i>"]
+        StageLaw["law-stax-mcp-staging"]
+        StageAppI["appi-stax-mcp-staging"]
+        StageRedis["redis-stax-mcp-staging"]
+        StageKV["kv-stax-mcp-staging"]
+        StageACR["acrstaxmcpstaging"]
+        StageCAE["cae-stax-mcp-staging"]
+        StageCA["ca-stax-mcp-staging"]
+    end
 
-rg-stax-mcp-prod/             # Single resource group for prod
-├── law-stax-mcp-prod
-├── appi-stax-mcp-prod
-├── kv-stax-mcp-prod
-├── acrstaxmcpprod
-├── cae-stax-mcp-prod
-└── ca-stax-mcp-prod
+    subgraph Prod["rg-stax-mcp-prod<br/><i>Single resource group for prod</i>"]
+        ProdLaw["law-stax-mcp-prod"]
+        ProdAppI["appi-stax-mcp-prod"]
+        ProdRedis["redis-stax-mcp-prod"]
+        ProdKV["kv-stax-mcp-prod"]
+        ProdACR["acrstaxmcpprod"]
+        ProdCAE["cae-stax-mcp-prod"]
+        ProdCA["ca-stax-mcp-prod"]
+    end
 
-rg-terraform-state/           # Separate RG for Terraform state only
-└── staxmcptfstate            # Storage account for state files
+    style Dev fill:#e3f2fd,stroke:#1976d2,stroke-width:2px
+    style Staging fill:#fff3e0,stroke:#f57c00,stroke-width:2px
+    style Prod fill:#e8f5e9,stroke:#388e3c,stroke-width:2px
 ```
 
-### 13.4 State Management
+### 13.4 Deployment Automation
 
-**Remote State Configuration** (`backend.tf`):
+**PowerShell Deployment Script** (`infrastructure/azure/deploy.ps1`):
 
-```hcl
-# Initialize remote state storage (run once per Azure subscription)
-# terraform init
-# terraform apply -target=azurerm_storage_account.tfstate
+```powershell
+param(
+    [Parameter(Mandatory=$true)]
+    [string]$Environment,
 
-resource "azurerm_resource_group" "tfstate" {
-  name     = "rg-terraform-state"
-  location = "eastus"
+    [Parameter(Mandatory=$false)]
+    [string]$Location = "eastus",
+
+    [Parameter(Mandatory=$false)]
+    [string]$SubscriptionId
+)
+
+# Set subscription if provided
+if ($SubscriptionId) {
+    az account set --subscription $SubscriptionId
 }
 
-resource "azurerm_storage_account" "tfstate" {
-  name                     = "staxmcptfstate"
-  resource_group_name      = azurerm_resource_group.tfstate.name
-  location                 = azurerm_resource_group.tfstate.location
-  account_tier             = "Standard"
-  account_replication_type = "GRS"
-  
-  blob_properties {
-    versioning_enabled = true
-  }
-}
+# Variables
+$resourceGroupName = "rg-stax-mcp-$Environment"
+$templateFile = "template.json"
+$parametersFile = "parameters.$Environment.json"
 
-resource "azurerm_storage_container" "tfstate" {
-  name                  = "tfstate"
-  storage_account_name  = azurerm_storage_account.tfstate.name
-  container_access_type = "private"
+# Create resource group
+Write-Host "Creating resource group: $resourceGroupName" -ForegroundColor Green
+az group create `
+    --name $resourceGroupName `
+    --location $Location
+
+# Deploy ARM template
+Write-Host "Deploying ARM template..." -ForegroundColor Green
+$deployment = az deployment group create `
+    --resource-group $resourceGroupName `
+    --template-file $templateFile `
+    --parameters $parametersFile `
+    --output json | ConvertFrom-Json
+
+# Get Container App FQDN
+$containerAppFqdn = $deployment.properties.outputs.containerAppFqdn.value
+
+Write-Host "Deployment complete!" -ForegroundColor Green
+Write-Host "Container App URL: https://$containerAppFqdn" -ForegroundColor Cyan
+
+# Wait for app to be ready
+Write-Host "Waiting 30 seconds for app to start..." -ForegroundColor Yellow
+Start-Sleep -Seconds 30
+
+# Validate health endpoint
+Write-Host "Checking health endpoint..." -ForegroundColor Green
+try {
+    $healthResponse = Invoke-WebRequest -Uri "https://$containerAppFqdn/health" -UseBasicParsing
+    if ($healthResponse.StatusCode -eq 200) {
+        Write-Host "✅ Health check passed!" -ForegroundColor Green
+    }
+} catch {
+    Write-Host "⚠️  Health check failed: $_" -ForegroundColor Yellow
 }
 ```
 
 ### 13.5 CI/CD Integration
 
-**GitHub Actions Workflow** (`.github/workflows/terraform.yml`):
+**GitHub Actions Workflow** (`.github/workflows/azure-deploy.yml`):
 
 ```yaml
-name: Terraform CI/CD
+name: Azure ARM Deployment
 
 on:
   pull_request:
     paths:
-      - 'terraform/**'
+      - 'infrastructure/azure/**'
   push:
     branches:
       - main
     paths:
-      - 'terraform/**'
+      - 'infrastructure/azure/**'
 
 jobs:
-  terraform:
+  validate:
     runs-on: ubuntu-latest
-    
     steps:
       - uses: actions/checkout@v4
-      
-      - name: Setup Terraform
-        uses: hashicorp/setup-terraform@v3
-        with:
-          terraform_version: 1.5.0
-      
+
       - name: Azure Login
         uses: azure/login@v1
         with:
           creds: ${{ secrets.AZURE_CREDENTIALS }}
-      
-      - name: Terraform Init
-        working-directory: terraform/environments/dev
-        run: terraform init
-      
-      - name: Terraform Validate
-        working-directory: terraform/environments/dev
-        run: terraform validate
-      
-      - name: Terraform Plan
-        working-directory: terraform/environments/dev
-        run: terraform plan -out=tfplan
-      
-      - name: Terraform Apply
-        if: github.ref == 'refs/heads/main'
-        working-directory: terraform/environments/dev
-        run: terraform apply -auto-approve tfplan
+
+      - name: Validate ARM Template
+        working-directory: infrastructure/azure
+        run: |
+          az deployment group validate \
+            --resource-group rg-stax-mcp-dev \
+            --template-file template.json \
+            --parameters parameters.dev.json
+
+  deploy:
+    needs: validate
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Azure Login
+        uses: azure/login@v1
+        with:
+          creds: ${{ secrets.AZURE_CREDENTIALS }}
+
+      - name: Deploy to Dev
+        working-directory: infrastructure/azure
+        run: |
+          ./deploy.ps1 -Environment dev
 ```
 
-### 15.6 Deployment Workflow
+### 13.6 Deployment Workflow
 
 **Initial Setup:**
 
-```bash
-# 1. Initialize Terraform state storage (one-time, separate RG)
-cd terraform
-terraform init
-terraform apply -target=azurerm_storage_account.tfstate
+```powershell
+# 1. Azure CLI login
+az login
+az account set --subscription "<subscription-id>"
+
+# 2. Deploy to development environment
+cd infrastructure/azure
+./deploy.ps1 -Environment dev -Location eastus
 ```
 
-**Terraform Bootstrap Script** (`terraform/scripts/bootstrap-state.sh`):
+**Azure CLI Deployment:**
 
 ```bash
-#!/bin/bash
-set -e
+# 1. Validate template
+az deployment group validate \
+  --resource-group rg-stax-mcp-dev \
+  --template-file infrastructure/azure/template.json \
+  --parameters infrastructure/azure/parameters.dev.json
 
-# Terraform State Storage Bootstrap Script
-# This script creates the Azure Storage backend for Terraform state
-# Run this once per Azure subscription before deploying environments
+# 2. Deploy infrastructure
+az deployment group create \
+  --resource-group rg-stax-mcp-dev \
+  --template-file infrastructure/azure/template.json \
+  --parameters infrastructure/azure/parameters.dev.json \
+  --output table
 
-echo "🚀 Bootstrapping Terraform State Storage"
-
-# Configuration
-RESOURCE_GROUP="rg-terraform-state"
-LOCATION="eastus"
-STORAGE_ACCOUNT="staxmcptfstate"
-CONTAINER_NAME="tfstate"
-
-# Check Azure CLI login
-if ! az account show &> /dev/null; then
-    echo "❌ Not logged into Azure. Please run 'az login' first."
-    exit 1
-fi
-
-echo "📋 Using subscription: $(az account show --query name -o tsv)"
-
-# Create resource group
-echo "📦 Creating resource group: $RESOURCE_GROUP"
-az group create \
-    --name "$RESOURCE_GROUP" \
-    --location "$LOCATION" \
-    --tags "ManagedBy=Terraform" "Purpose=StateStorage"
-
-# Create storage account
-echo "💾 Creating storage account: $STORAGE_ACCOUNT"
-az storage account create \
-    --name "$STORAGE_ACCOUNT" \
-    --resource-group "$RESOURCE_GROUP" \
-    --location "$LOCATION" \
-    --sku Standard_GRS \
-    --encryption-services blob \
-    --allow-blob-public-access false \
-    --min-tls-version TLS1_2
-
-# Enable versioning
-echo "🔄 Enabling blob versioning"
-az storage account blob-service-properties update \
-    --account-name "$STORAGE_ACCOUNT" \
-    --resource-group "$RESOURCE_GROUP" \
-    --enable-versioning true
-
-# Get storage account key
-ACCOUNT_KEY=$(az storage account keys list \
-    --resource-group "$RESOURCE_GROUP" \
-    --account-name "$STORAGE_ACCOUNT" \
-    --query '[0].value' -o tsv)
-
-# Create container
-echo "📁 Creating storage container: $CONTAINER_NAME"
-az storage container create \
-    --name "$CONTAINER_NAME" \
-    --account-name "$STORAGE_ACCOUNT" \
-    --account-key "$ACCOUNT_KEY"
-
-echo ""
-echo "✅ Terraform state storage bootstrap complete!"
-echo ""
-echo "📝 Backend Configuration:"
-echo "  resource_group_name  = \"$RESOURCE_GROUP\""
-echo "  storage_account_name = \"$STORAGE_ACCOUNT\""
-echo "  container_name       = \"$CONTAINER_NAME\""
-echo "  key                  = \"<environment>.terraform.tfstate\""
-echo ""
-echo "💡 Next steps:"
-echo "  1. Update backend.tf in each environment with these values"
-echo "  2. Run 'terraform init' in each environment directory"
-echo "  3. Run 'terraform plan' to validate configuration"
-
+# 3. Get outputs
+az deployment group show \
+  --resource-group rg-stax-mcp-dev \
+  --name template \
+  --query properties.outputs
 ```
 
-**Usage:**
+**Environment Cleanup:**
 
 ```bash
-
-```bash
-# Make script executable
-chmod +x terraform/scripts/bootstrap-state.sh
-
-# Run bootstrap
-./terraform/scripts/bootstrap-state.sh
-
-# 2. Initialize dev environment
-cd environments/dev
-terraform init
-
-# 3. Review planned changes (all resources in single RG)
-terraform plan
-
-# 4. Apply infrastructure (creates rg-stax-mcp-dev with all resources)
-terraform apply
-
-# 5. Capture outputs (Key Vault URI, Container App URL, etc.)
-terraform output
-```
-
-**Environment Cleanup (Single Command):**
-
-```bash
-# Destroy entire environment - all resources in one resource group
-cd terraform/environments/dev
-terraform destroy
-
-# Or use Azure CLI to delete the entire resource group at once
+# Delete entire environment - all resources in one resource group
 az group delete --name rg-stax-mcp-dev --yes --no-wait
 ```
 
@@ -2853,86 +2679,100 @@ az group delete --name rg-stax-mcp-dev --yes --no-wait
 
 ```bash
 # 1. Build and push Docker image
-az acr login --name $(terraform output -raw acr_name)
-docker build -t $(terraform output -raw acr_login_server)/stax-mcp:v1.0.0 .
-docker push $(terraform output -raw acr_login_server)/stax-mcp:v1.0.0
+az acr login --name acrstaxmcpdev
+docker build -t acrstaxmcpdev.azurecr.io/stax-mcp:v1.0.0 .
+docker push acrstaxmcpdev.azurecr.io/stax-mcp:v1.0.0
 
-# 2. Update Container App (Terraform manages this)
-terraform apply -var="container_image_tag=v1.0.0"
+# 2. Container App auto-updates (new image deployment triggers revision)
+# No additional steps needed - Container Apps pulls latest image
 ```
 
 **Environment Promotion:**
 
-```bash
+```powershell
 # Deploy to staging
-cd terraform/environments/staging
-terraform init
-terraform plan
-terraform apply
+./deploy.ps1 -Environment staging -Location eastus
 
-# Deploy to production (with approval gate)
-cd terraform/environments/prod
-terraform init
-terraform plan
-# Review plan carefully!
-terraform apply
+# Deploy to production (manual approval recommended)
+./deploy.ps1 -Environment prod -Location eastus
 ```
 
-### 15.7 Security Best Practices
+### 13.7 Security Best Practices
+
+**Passwordless Architecture:**
+
+- ✅ **Zero secrets in configuration** - All authentication uses managed identity
+- ✅ Redis authentication via access policy assignments (API 2024-03-01)
+- ✅ Key Vault RBAC with Key Vault Secrets User role
+- ✅ ACR access with AcrPull role assignment
+- ✅ Application Insights connection via managed identity
 
 **Secrets Management:**
 
-- ✅ Never commit `.tfvars` files with secrets (use `.gitignore`)
-- ✅ Use Azure Key Vault for runtime secrets (API keys)
-- ✅ Use Terraform variables for non-sensitive configuration
-- ✅ Store Terraform state in encrypted Azure Storage
-- ✅ Enable state locking to prevent concurrent modifications
+- ✅ Never commit parameter files with production values
+- ✅ Use Azure Key Vault for runtime secrets (Stax API keys)
+- ✅ Use parameter files for non-sensitive configuration only
+- ✅ Store sensitive parameters in Azure DevOps variable groups or GitHub Secrets
 
 **Access Control:**
 
-- ✅ Use service principals with least privilege **for CI/CD pipelines only** (Terraform deployment)
+- ✅ Use service principals with least privilege **for CI/CD pipelines only** (ARM deployments)
 - ✅ **Never use service principals for application runtime** - use Managed Identity instead
-- ✅ Enable Azure RBAC for Terraform state storage
-- ✅ Require pull request reviews for Terraform changes
+- ✅ Enable Azure RBAC for all resource access
+- ✅ Require pull request reviews for infrastructure changes
 - ✅ Separate service principals per environment (dev/staging/prod) for deployment isolation
 - ✅ Service principal secrets stored in GitHub Secrets/Azure DevOps variable groups, never in code
 
-**State Protection:**
+**Deployment Protection:**
 
-- ✅ Enable blob versioning for state file recovery
-- ✅ Enable soft-delete on storage account
-- ✅ Use GRS replication for disaster recovery
-- ✅ Implement state file backup strategy
+- ✅ Always validate ARM templates before deployment
+- ✅ Use deployment tags for tracking and auditing
+- ✅ Implement approval gates for production deployments
+- ✅ Maintain deployment history for rollback capability
 
-### 15.8 Terraform Outputs
+### 13.8 ARM Template Outputs
 
-**Key Outputs** (`outputs.tf` in each environment):
+**Key Outputs** (defined in `template.json`):
 
-```hcl
-output "container_app_url" {
-  description = "FQDN of the Container App"
-  value       = module.container_apps.fqdn
-}
-
-output "key_vault_uri" {
-  description = "URI of the Azure Key Vault"
-  value       = module.key_vault.vault_uri
-}
-
-output "acr_login_server" {
-  description = "Login server URL for ACR"
-  value       = module.container_registry.login_server
-}
-
-output "app_insights_instrumentation_key" {
-  description = "Application Insights instrumentation key"
-  value       = module.monitoring.instrumentation_key
-  sensitive   = true
-}
-
-output "container_app_identity_id" {
-  description = "Managed identity principal ID for Container App"
-  value       = module.container_apps.identity_principal_id
+```json
+{
+  "outputs": {
+    "containerAppFqdn": {
+      "type": "string",
+      "value": "[reference(resourceId('Microsoft.App/containerApps', variables('containerAppName'))).configuration.ingress.fqdn]",
+      "metadata": {
+        "description": "FQDN of the Container App"
+      }
+    },
+    "keyVaultUri": {
+      "type": "string",
+      "value": "[reference(resourceId('Microsoft.KeyVault/vaults', variables('keyVaultName'))).vaultUri]",
+      "metadata": {
+        "description": "URI of the Azure Key Vault"
+      }
+    },
+    "acrLoginServer": {
+      "type": "string",
+      "value": "[reference(resourceId('Microsoft.ContainerRegistry/registries', variables('acrName'))).loginServer]",
+      "metadata": {
+        "description": "Login server URL for ACR"
+      }
+    },
+    "appInsightsConnectionString": {
+      "type": "string",
+      "value": "[reference(resourceId('Microsoft.Insights/components', variables('appInsightsName'))).connectionString]",
+      "metadata": {
+        "description": "Application Insights connection string"
+      }
+    },
+    "containerAppIdentityId": {
+      "type": "string",
+      "value": "[reference(resourceId('Microsoft.App/containerApps', variables('containerAppName')), '2024-03-01', 'Full').identity.principalId]",
+      "metadata": {
+        "description": "Managed identity principal ID for Container App"
+      }
+    }
+  }
 }
 ```
 
@@ -2940,9 +2780,9 @@ output "container_app_identity_id" {
 
 ## Appendix A: Stax API Reference
 
-**Base URL**: `https://apiprod.fattlabs.com`  
-**Authentication**: `Authorization: Bearer {API_KEY}`  
-**Rate Limit**: 100 requests/minute  
+**Base URL**: `https://apiprod.fattlabs.com`
+**Authentication**: `Authorization: Bearer {API_KEY}`
+**Rate Limit**: 100 requests/minute
 **Documentation**: <https://api-docs.staxpayments.com/>
 
 **API Organization**:
@@ -2956,7 +2796,7 @@ output "container_app_identity_id" {
 
 - `GET /transaction/{id}` - Get transaction details
 - `GET /transactions` - List transactions with filters
-- `GET /invoice/{id}` - Get invoice details  
+- `GET /invoice/{id}` - Get invoice details
 - `GET /invoices` - List invoices with filters
 - `GET /payment-method/{id}` - Get payment method details
 - `GET /payment-methods` - List customer payment methods
@@ -2985,66 +2825,55 @@ output "container_app_identity_id" {
 - ✅ Simplified RBAC (grant permissions at resource group level)
 - ✅ Environment isolation for security and compliance
 
-### Primary Deployment (Container Apps - Terraform Managed)
+### Primary Deployment (Container Apps - ARM Templates)
 
 **Per-Environment Resource Group** (e.g., `rg-stax-mcp-dev`):
 
 **Core Resources** (all in same resource group):
 
-1. **Azure Container Registry** - Docker image storage (module: `container-registry`)
-2. **Azure Container Apps Environment** - Container orchestration (module: `container-apps`)
-3. **Azure Key Vault** - Secure secret storage (module: `key-vault`)
-4. **Application Insights** - APM and monitoring (module: `monitoring`)
-5. **Log Analytics Workspace** - Log aggregation (module: `monitoring`)
-6. **Container App** - The MCP server application (module: `container-apps`)
+1. **Azure Container Registry** - Docker image storage
+2. **Azure Container Apps Environment** - Container orchestration
+3. **Azure Key Vault** - Secure secret storage
+4. **Application Insights** - APM and monitoring
+5. **Log Analytics Workspace** - Log aggregation
+6. **Azure Cache for Redis** - Distributed caching and rate limiting with passwordless authentication
+7. **Container App** - The MCP server application with system-assigned managed identity
 
-**Terraform State Resource Group** (separate, shared across all environments):
+**Optional Resources** (can be added to environment RG as needed):
 
-- **Resource Group**: `rg-terraform-state` (one-time setup)
-- **Storage Account**: Terraform state storage (encrypted, versioned, geo-replicated)
-- **Storage Container**: State file container with locking
-
-**Optional Resources** (added to environment RG if needed):
-
-- **Azure Cache for Redis** - Distributed rate limiting (if selected in Phase 0)
-- **Azure Front Door** - Global load balancing and CDN (module: `front-door`)
+- **Azure Front Door** - Global load balancing and CDN
 - **Azure DDoS Protection** - DDoS mitigation
 - **Azure Monitor Workbooks** - Custom dashboards
 
 **Example Resource Groups:**
 
-```text
-rg-terraform-state       # Shared: Terraform state only
-rg-stax-mcp-dev         # Dev: All dev environment resources
-rg-stax-mcp-staging     # Staging: All staging environment resources  
-rg-stax-mcp-prod        # Prod: All production environment resources
+```mermaid
+graph LR
+    Dev["rg-stax-mcp-dev<br/><i>Dev: All dev environment resources</i>"]
+    Staging["rg-stax-mcp-staging<br/><i>Staging: All staging environment resources</i>"]
+    Prod["rg-stax-mcp-prod<br/><i>Prod: All production environment resources</i>"]
+
+    style Dev fill:#e3f2fd,stroke:#1976d2,stroke-width:2px
+    style Staging fill:#fff3e0,stroke:#f57c00,stroke-width:2px
+    style Prod fill:#e8f5e9,stroke:#388e3c,stroke-width:2px
 ```
 
-### Alternative Deployment (App Service)
+### Resource Summary
 
-**Note**: App Service deployment will use Terraform for consistency, but with different modules:
-
-1. **App Service Plan** - Hosting tier (module: `app-service-plan`)
-2. **App Service** - Web app hosting (module: `app-service`)
-3. **Azure Key Vault** - Secret storage (module: `key-vault`)
-4. **Application Insights** - Monitoring (module: `monitoring`)
-5. **Log Analytics Workspace** - Logs (module: `monitoring`)
-
-### Terraform Module Summary
-
-| Module | Purpose | Required | Environment |
-|--------|---------|----------|-------------|
-| `resource-group` | Logical grouping | ✅ Yes | All |
-| `container-registry` | Image storage | ✅ Yes | All |
-| `container-apps` | App hosting | ✅ Yes | All |
-| `key-vault` | Secrets management | ✅ Yes | All |
-| `monitoring` | Observability | ✅ Yes | All |
-| `redis` | Distributed rate limiting | ⚠️ Conditional | All |
-| `front-door` | CDN/Global LB | ❌ Optional | Prod |
-| `ddos-protection` | DDoS mitigation | ❌ Optional | Prod |
+| Resource | Purpose | Required | Environment |
+|----------|---------|----------|-------------|
+| Resource Group | Logical grouping | ✅ Yes | All |
+| Container Registry | Image storage | ✅ Yes | All |
+| Container Apps | App hosting | ✅ Yes | All |
+| Key Vault | Secrets management | ✅ Yes | All |
+| Redis | Caching & rate limiting | ✅ Yes | All |
+| Log Analytics | Log aggregation | ✅ Yes | All |
+| App Insights | Monitoring | ✅ Yes | All |
+| Front Door | CDN/Global LB | ❌ Optional | Prod |
+| DDoS Protection | DDoS mitigation | ❌ Optional | Prod |
 
 ---
 
-**Document Version**: 1.1  
-**Last Updated**: October 7, 2025  
+**Document Version**: 1.1
+**Last Updated**: October 7, 2025
 **Next Review Date**: After Phase 0 completion

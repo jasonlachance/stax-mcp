@@ -1,4 +1,6 @@
-﻿namespace StaxMcp.Infrastructure.Clients;
+﻿using StaxMcp.Core.Configuration;
+
+namespace StaxMcp.Infrastructure.Clients;
 
 /// <summary>
 /// Stax API configuration options
@@ -33,4 +35,38 @@ public class StaxApiOptions
     /// Azure Key Vault secret name for API key
     /// </summary>
     public string ApiKeySecretName { get; set; } = "stax-readonly-api-key";
+
+    /// <summary>
+    /// File path for API key (Docker secrets support)
+    /// </summary>
+    public string? ApiKeyFile { get; set; }
+
+    /// <summary>
+    /// Get API key from file (Docker secrets) or Key Vault
+    /// </summary>
+    /// <param name="secretProvider">Secret provider for Key Vault access</param>
+    /// <returns>API key value</returns>
+    public async Task<string> GetApiKeyAsync(ISecretProvider secretProvider)
+    {
+        ArgumentNullException.ThrowIfNull(secretProvider);
+
+        // For local development with Docker secrets
+        if (!string.IsNullOrEmpty(ApiKeyFile) && File.Exists(ApiKeyFile))
+        {
+            var apiKey = (await File.ReadAllTextAsync(ApiKeyFile)).Trim();
+            if (string.IsNullOrEmpty(apiKey))
+            {
+                throw new InvalidOperationException($"API key file '{ApiKeyFile}' is empty");
+            }
+            return apiKey;
+        }
+
+        // For Azure with Key Vault
+        var secret = await secretProvider.GetSecretAsync(ApiKeySecretName);
+        if (string.IsNullOrEmpty(secret))
+        {
+            throw new InvalidOperationException($"Failed to retrieve API key from Key Vault secret '{ApiKeySecretName}'");
+        }
+        return secret;
+    }
 }

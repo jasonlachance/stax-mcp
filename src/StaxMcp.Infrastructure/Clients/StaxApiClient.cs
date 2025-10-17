@@ -132,10 +132,8 @@ public class StaxApiClient : IStaxApiClient
 
             _logger.LogDebug("Retrieving Stax API key from secret provider");
 
-            // Retrieve API key from Key Vault
-            _cachedApiKey = await _secretProvider.GetSecretAsync(
-                _options.ApiKeySecretName,
-                cancellationToken);
+            // Retrieve API key from file (Docker secrets) or Key Vault
+            _cachedApiKey = await _options.GetApiKeyAsync(_secretProvider);
 
             if (string.IsNullOrWhiteSpace(_cachedApiKey))
             {

@@ -49,7 +49,7 @@ dotnet build
    ```bash
    # Create a Key Vault (or use existing)
    az keyvault create --name stax-mcp-kv --resource-group your-rg --location eastus
-   
+
    # Store your Stax API key
    az keyvault secret set --vault-name stax-mcp-kv --name stax-readonly-api-key --value "your-api-key"
    ```
@@ -75,7 +75,7 @@ dotnet build
    ```bash
    # For local development
    az login
-   
+
    # For production, use Managed Identity
    ```
 
@@ -137,21 +137,21 @@ The MCP server will be available at `http://localhost:8080/mcp/sse`
 ```mermaid
 graph TB
     Client[MCP Client<br/>AI Assistant/App]
-    
+
     subgraph StaxMcp.Api["StaxMcp.Api<br/>(ASP.NET Core)"]
         Handler[MCP SSE Endpoint Handler<br/>• HTTP + SSE Transport<br/>• Health Checks]
     end
-    
+
     subgraph StaxMcp.Tools["StaxMcp.Tools<br/>(MCP Tool Implementations)"]
         Payment[Payment Tools<br/>• GetTransaction<br/>• ListTransactions<br/>• GetPaymentMethod<br/>• ListPaymentMethods]
         Invoice[Invoice Tools<br/>• GetInvoice<br/>• ListInvoices<br/>• GetInvoiceStatus]
         Reports[Reports Tools<br/>• GetPaymentSummary<br/>• GetInvoiceSummary]
     end
-    
+
     subgraph StaxMcp.Core["StaxMcp.Core<br/>(Business Logic)"]
         Service[StaxQueryService<br/>• Business Logic<br/>• FluentValidation]
     end
-    
+
     subgraph StaxMcp.Infrastructure["StaxMcp.Infrastructure<br/>(External Dependencies)"]
         direction TB
         ApiClient[StaxApiClient<br/>HTTP Client + Polly]
@@ -160,11 +160,11 @@ graph TB
         Telemetry[OpenTelemetry<br/>• Traces<br/>• Metrics<br/>• Logs]
         Cache[Response Cache<br/>In-Memory or Redis]
     end
-    
+
     AzureKV[(Azure Key Vault<br/>Secrets Storage)]
     Redis[(Redis Cache<br/>Optional - Multi-Replica)]
     StaxAPI[Stax Payments API<br/>Read-Only Endpoints]
-    
+
     Client -->|HTTP + SSE| Handler
     Handler --> Payment
     Handler --> Invoice
@@ -181,7 +181,7 @@ graph TB
     ApiClient --> Telemetry
     KeyVault --> AzureKV
     Resilience --> StaxAPI
-    
+
     style Client fill:#e1f5ff
     style StaxMcp.Api fill:#fff4e6
     style StaxMcp.Tools fill:#e8f5e9
@@ -197,7 +197,9 @@ graph TB
 ### Secrets Management
 
 - **Azure Key Vault**: All API keys stored securely
-- **Managed Identity**: Zero credentials in code/config
+- **Managed Identity**: Zero credentials in code/config for both Azure services and Redis
+- **Passwordless Redis**: Managed identity authentication with RBAC access policies (no passwords)
+- **Docker Secrets**: File-based secrets for local development (not environment variables)
 - **DefaultAzureCredential**: Seamless auth across environments
 
 ### Rate Limiting Protection
@@ -449,9 +451,27 @@ dotnet test /p:CollectCoverage=true /p:CoverletOutputFormat=opencover
 
 ## 🚢 Deployment
 
-### Infrastructure as Code (Terraform)
+### Infrastructure Overview
 
-**Recommended Approach**: Use Terraform for repeatable, version-controlled infrastructure deployment.
+Complete infrastructure setup guides and automation are available in the [`infrastructure/`](infrastructure/) directory:
+
+- **[Infrastructure README](infrastructure/README.md)**: Complete setup guide with architecture diagrams
+- **[Azure ARM Templates](infrastructure/azure/)**: Production-ready Azure deployment with passwordless authentication
+- **[Docker Compose](infrastructure/docker/)**: Local development with Docker secrets
+- **[Kubernetes Manifests](infrastructure/kubernetes/)**: Alternative deployment with RBAC and auto-scaling
+- **[Deployment Scripts](infrastructure/)**: PowerShell automation with health validation
+
+### Infrastructure as Code (ARM Templates)
+
+**Recommended Approach**: Use ARM templates for repeatable, version-controlled Azure infrastructure deployment.
+
+**Key Features**:
+
+- Complete Azure resource provisioning (Container Apps, Redis, Key Vault, ACR, Application Insights)
+- Passwordless authentication via managed identity for all services
+- Automated RBAC role assignments
+- Health check validation
+- Environment-specific parameters (dev/staging/prod)
 
 **Key Features**:
 
@@ -463,20 +483,26 @@ dotnet test /p:CollectCoverage=true /p:CoverletOutputFormat=opencover
 
 **Quick Start**:
 
-```bash
-# Initialize Terraform state storage (one-time)
-cd terraform
-terraform init
-terraform apply -target=azurerm_storage_account.tfstate
+```powershell
+# Deploy to Azure using ARM templates
+cd infrastructure/azure
 
-# Deploy dev environment
-cd environments/dev
-terraform init
-terraform plan
-terraform apply
+# Review and customize parameters
+# Edit parameters.json with your environment settings
+
+# Deploy with PowerShell script
+.\deploy.ps1 -Environment dev -Location "East US 2"
+
+# Or deploy directly with Azure CLI
+az deployment group create \
+  --resource-group rg-stax-mcp-dev \
+  --template-file template.json \
+  --parameters parameters.json
 ```
 
-See [Infrastructure as Code (Section 13)](IMPLEMENTATION_PLAN.md#13-infrastructure-as-code-terraform) in the Implementation Plan for detailed Terraform configuration.
+  --parameters parameters.json\n```\n\n**What Gets Deployed**:\n\n- Azure Container Apps with auto-scaling (1-10 replicas)\n- Azure Cache for Redis with passwordless authentication (managed identity)\n- Azure Key Vault with RBAC policies\n- Azure Container Registry with managed identity access\n- Application Insights and Log Analytics\n- Automated health check validation
+
+See the [Infrastructure README](infrastructure/README.md) for detailed setup instructions, architecture diagrams, and troubleshooting guides.
 
 ### Azure Container Apps (Recommended)
 
@@ -539,7 +565,7 @@ az containerapp create \
 # Health endpoints: /health/live (liveness), /health/ready (Key Vault + Redis checks)
 ```
 
-#### Step 4: Grant Key Vault access
+#### Step 4: Grant Key Vault and Redis Access
 
 ```bash
 # Get the managed identity principal ID
@@ -553,6 +579,15 @@ az keyvault set-policy \
   --name stax-mcp-kv \
   --object-id $IDENTITY \
   --secret-permissions get list
+
+# Grant Redis Data Contributor access (passwordless authentication)
+az redis access-policy-assignment create \
+  --name redis-contributor \
+  --resource-group rg-stax-mcp \
+  --redis-cache-name stax-mcp-redis \
+  --access-policy-name "Data Contributor" \
+  --object-id $IDENTITY \
+  --object-id-alias servicePrincipalId
 ```
 
 #### Step 5: Verify deployment
@@ -609,11 +644,14 @@ Critical decisions validated and formalized:
 - ✅ **Rate Limiting**: Redis-based distributed, $15/month (ADR-001 - Accepted) - ✅ **Implemented**
 - ✅ **Caching**: Redis distributed cache, shared infrastructure (ADR-004 - Accepted)
 - ✅ **Health Checks**: Native Container Apps probes, zero dependencies (ADR-005 - Accepted)
+- ✅ **Passwordless Redis**: Managed identity with RBAC access policies (ADR-006 - Accepted) - ✅ **Implemented**
+- ✅ **Docker Health Checks**: Orchestrator-level HTTP probes for Chiseled Ubuntu (ADR-007 - Accepted)
+- ✅ **Infrastructure as Code**: Complete ARM templates, Kubernetes manifests, Docker Compose
+- ✅ **Deployment Automation**: PowerShell scripts with health validation
 - ✅ **Stax API**: Authentication and pagination mechanism validated
 - ✅ **Container Performance**: Baseline established (cold start < 5s, image < 150MB)
 - ✅ **DefaultAzureCredential**: Timeout and retry behavior validated
 - 📋 **ADR-003**: Container Performance Optimization (Planned for Phase 1 Week 1)
-- ⏳ **Terraform**: State management and bootstrap process (Phase 1 Week 1)
 
 **Week 1 Day 6-7** - ✅ **90% Complete**:
 
@@ -637,6 +675,8 @@ See [Development Phases (Section 14)](IMPLEMENTATION_PLAN.md#14-development-phas
   - ✅ **ADR-002**: MCP SDK Selection - ModelContextProtocol.AspNetCore
   - ✅ **ADR-004**: Distributed Caching Strategy - Redis distributed cache
   - ✅ **ADR-005**: Health Check Strategy - Native Container Apps probes
+  - ✅ **ADR-006**: Passwordless Redis Authentication - Managed identity with RBAC
+  - ✅ **ADR-007**: Docker Health Check Strategy - Orchestrator-level HTTP probes
   - 📋 **ADR-003**: Container Performance Optimization - Planned for Phase 1 Week 1
 
 ## 🤝 Contributing

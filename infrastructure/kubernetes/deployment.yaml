@@ -1,0 +1,140 @@
+﻿apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: stax-mcp-api
+  namespace: stax-mcp
+  labels:
+    app: stax-mcp-api
+    version: v1
+spec:
+  replicas: 2
+  strategy:
+    type: RollingUpdate
+    rollingUpdate:
+      maxSurge: 1
+      maxUnavailable: 0
+  selector:
+    matchLabels:
+      app: stax-mcp-api
+  template:
+    metadata:
+      labels:
+        app: stax-mcp-api
+        version: v1
+    spec:
+      serviceAccountName: stax-mcp-api
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 1654
+        fsGroup: 1654
+      containers:
+      - name: api
+        # TODO: Replace 'your-org' with your actual GitHub organization or container registry
+        # For GitHub Container Registry: ghcr.io/your-github-org/stax-mcp:v1.0.0
+        # For Azure Container Registry: yourregistry.azurecr.io/stax-mcp:v1.0.0
+        image: ghcr.io/your-org/stax-mcp:v1.0.0
+        imagePullPolicy: IfNotPresent
+        ports:
+        - containerPort: 8080
+          name: http
+        env:
+        - name: ASPNETCORE_ENVIRONMENT
+          value: "Production"
+        - name: ASPNETCORE_URLS
+          value: "http://+:8080"
+        - name: ConnectionStrings__Redis
+          valueFrom:
+            secretKeyRef:
+              name: stax-mcp-secrets
+              key: redis-connection-string
+        - name: ApplicationInsights__ConnectionString
+          valueFrom:
+            secretKeyRef:
+              name: stax-mcp-secrets
+              key: appinsights-connection-string
+        resources:
+          requests:
+            memory: "256Mi"
+            cpu: "250m"
+            ephemeral-storage: "500Mi"
+          limits:
+            memory: "512Mi"
+            cpu: "500m"
+            ephemeral-storage: "1Gi"
+        livenessProbe:
+          httpGet:
+            path: /health/live
+            port: 8080
+          initialDelaySeconds: 30
+          periodSeconds: 10
+          timeoutSeconds: 5
+          failureThreshold: 3
+        readinessProbe:
+          httpGet:
+            path: /health/ready
+            port: 8080
+          initialDelaySeconds: 5
+          periodSeconds: 5
+          timeoutSeconds: 3
+          failureThreshold: 3
+        startupProbe:
+          httpGet:
+            path: /health/startup
+            port: 8080
+          initialDelaySeconds: 10
+          periodSeconds: 10
+          timeoutSeconds: 5
+          failureThreshold: 30
+        securityContext:
+          allowPrivilegeEscalation: false
+          readOnlyRootFilesystem: true
+          runAsNonRoot: true
+          capabilities:
+            drop:
+            - ALL
+      imagePullSecrets:
+      - name: ghcr-secret
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: stax-mcp-api-service
+  namespace: stax-mcp
+  labels:
+    app: stax-mcp-api
+spec:
+  type: ClusterIP
+  ports:
+  - port: 80
+    targetPort: 8080
+    protocol: TCP
+    name: http
+  selector:
+    app: stax-mcp-api
+---
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: stax-mcp-api-ingress
+  namespace: stax-mcp
+  annotations:
+    kubernetes.io/ingress.class: "nginx"
+    cert-manager.io/cluster-issuer: "letsencrypt-prod"
+    nginx.ingress.kubernetes.io/ssl-redirect: "true"
+    nginx.ingress.kubernetes.io/force-ssl-redirect: "true"
+spec:
+  tls:
+  - hosts:
+    - api.stax-mcp.com
+    secretName: stax-mcp-tls
+  rules:
+  - host: api.stax-mcp.com
+    http:
+      paths:
+      - path: /
+        pathType: Prefix
+        backend:
+          service:
+            name: stax-mcp-api-service
+            port:
+              number: 80

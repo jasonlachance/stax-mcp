@@ -1,0 +1,74 @@
+version: "3.8"
+
+services:
+  stax-mcp-api:
+    build:
+      context: ../../
+      dockerfile: Dockerfile
+      target: final
+    ports:
+      - "8080:8080"
+    environment:
+      - ASPNETCORE_ENVIRONMENT=Development
+      - Redis__ConnectionString=redis:6379
+      - ApplicationInsights__ConnectionStringFile=/run/secrets/app_insights_connection_string
+      - KeyVault__Url=${KEY_VAULT_URL:-}
+      - StaxApi__BaseUrl=${STAX_API_BASE_URL:-https://api.staxpayments.com}
+      - StaxApi__ApiKeyFile=/run/secrets/stax_api_key
+    secrets:
+      - stax_api_key
+      - app_insights_connection_string
+    depends_on:
+      redis:
+        condition: service_healthy
+    restart: unless-stopped
+    # NOTE: No health check defined due to Chiseled Ubuntu's minimal image philosophy
+    # - Chiseled Ubuntu lacks curl/wget/shell for HEALTHCHECK exec commands
+    # - Production uses Kubernetes HTTP-based readiness/liveness probes (see deployment.yaml)
+    # - For local development, verify manually: curl http://localhost:8080/health/ready
+    # - Service typically ready in 5-10 seconds after container start
+    # - See docs/phase0/adrs/ADR-007-docker-health-check-strategy.md for full analysis
+    #
+    # Note: No volume mounts for logs - container logs (stdout/stderr) are captured by Docker
+    # and sent to Application Insights for centralized logging
+
+  redis:
+    image: redis:7-alpine
+    ports:
+      - "6379:6379"
+    volumes:
+      - redis_data:/data
+    # Note: appendonly persistence enabled for production-like behavior testing
+    # For pure caching without disk I/O, remove '--appendonly yes' flag
+    # maxmemory-policy allkeys-lru ensures oldest keys are evicted when memory limit reached
+    command: redis-server --appendonly yes --maxmemory 256mb --maxmemory-policy allkeys-lru
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 10s
+      timeout: 5s
+      retries: 3
+
+  # Development tools
+  redis-insight:
+    image: redislabs/redisinsight:latest
+    ports:
+      - "8001:8001"
+    depends_on:
+      - redis
+    restart: unless-stopped
+    profiles:
+      - dev-tools
+
+volumes:
+  redis_data:
+
+networks:
+  default:
+    name: stax-mcp-network
+
+secrets:
+  stax_api_key:
+    file: ./secrets/stax_api_key.txt
+  app_insights_connection_string:
+    file: ./secrets/app_insights_connection_string.txt
