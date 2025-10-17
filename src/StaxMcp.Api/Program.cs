@@ -1,4 +1,5 @@
 using StaxMcp.Api.HealthChecks;
+using StaxMcp.Api.Telemetry;
 using StaxMcp.Core.Configuration;
 using StaxMcp.Infrastructure.Configuration;
 using StaxMcp.Infrastructure.Clients;
@@ -14,8 +15,35 @@ using ModelContextProtocol;
 using Azure.Identity;
 using StackExchange.Redis;
 using Microsoft.Azure.StackExchangeRedis;
+using Microsoft.ApplicationInsights.AspNetCore.Extensions;
+using Microsoft.ApplicationInsights.Extensibility;
 
 var builder = WebApplication.CreateBuilder(args);
+
+// Configure Application Insights (in addition to OpenTelemetry)
+var appInsightsConnectionString = builder.Configuration["APPLICATIONINSIGHTS_CONNECTION_STRING"];
+if (!string.IsNullOrWhiteSpace(appInsightsConnectionString))
+{
+    builder.Services.AddApplicationInsightsTelemetry(new ApplicationInsightsServiceOptions
+    {
+        ConnectionString = appInsightsConnectionString,
+        EnableAdaptiveSampling = true,
+        EnableQuickPulseMetricStream = true,
+        EnableDependencyTrackingTelemetryModule = true,
+        EnablePerformanceCounterCollectionModule = true
+    });
+
+    builder.Logging.AddApplicationInsights(
+        configureTelemetryConfiguration: (config) => config.ConnectionString = appInsightsConnectionString,
+        configureApplicationInsightsLoggerOptions: (options) => { }
+    );
+
+    // Register custom telemetry initializer
+    builder.Services.AddSingleton<ITelemetryInitializer, McpTelemetryInitializer>();
+
+    // Register custom metrics service
+    builder.Services.AddSingleton<McpMetrics>();
+}
 
 // Configure Application Insights options
 builder.Services.Configure<ApplicationInsightsOptions>(builder.Configuration.GetSection(ApplicationInsightsOptions.SectionName));
