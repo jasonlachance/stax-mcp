@@ -95,6 +95,8 @@ appsettings.Local.json
 secrets.json
 *.pfx
 *.p12
+*.local.json
+parameters.local.json
 
 # Docker Secrets (local development)
 secrets/
