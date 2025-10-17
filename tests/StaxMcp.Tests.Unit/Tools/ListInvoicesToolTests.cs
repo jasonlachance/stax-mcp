@@ -63,14 +63,7 @@ public sealed class ListInvoicesToolTests
         // Assert
         result.Should().NotBeNull();
 
-        using var doc = JsonDocument.Parse(result);
-        var root = doc.RootElement;
-
-        root.TryGetProperty("success", out var success).Should().BeTrue();
-        success.GetBoolean().Should().BeTrue();
-
-        root.TryGetProperty("data", out var data).Should().BeTrue();
-        var response = JsonSerializer.Deserialize<InvoiceListResponse>(data.GetRawText());
+        var response = JsonSerializer.Deserialize<InvoiceListResponse>(result);
 
         response.Should().NotBeNull();
         response!.Data.Should().HaveCount(3);
@@ -112,14 +105,7 @@ public sealed class ListInvoicesToolTests
         // Assert
         result.Should().NotBeNull();
 
-        using var doc = JsonDocument.Parse(result);
-        var root = doc.RootElement;
-
-        root.TryGetProperty("success", out var success).Should().BeTrue();
-        success.GetBoolean().Should().BeTrue();
-
-        root.TryGetProperty("data", out var data).Should().BeTrue();
-        var response = JsonSerializer.Deserialize<InvoiceListResponse>(data.GetRawText());
+        var response = JsonSerializer.Deserialize<InvoiceListResponse>(result);
 
         response.Should().NotBeNull();
         response!.Data.Should().HaveCount(5);
@@ -137,8 +123,7 @@ public sealed class ListInvoicesToolTests
     {
         // Arrange
         var mockResponse = CreateMockInvoiceListResponse(2, 1, 20, 50);
-        var wrappedResponse = new { success = true, data = mockResponse };
-        var cachedJson = JsonSerializer.Serialize(wrappedResponse);
+        var cachedJson = JsonSerializer.Serialize(mockResponse);
         var cachedBytes = Encoding.UTF8.GetBytes(cachedJson);
 
         _mockCache
@@ -151,10 +136,7 @@ public sealed class ListInvoicesToolTests
         // Assert
         result.Should().NotBeNull();
 
-        using var doc = JsonDocument.Parse(result);
-        var root = doc.RootElement;
-        root.TryGetProperty("data", out var data).Should().BeTrue();
-        var response = JsonSerializer.Deserialize<InvoiceListResponse>(data.GetRawText());
+        var response = JsonSerializer.Deserialize<InvoiceListResponse>(result);
         response!.Data.Should().HaveCount(2);
 
         _mockApiClient.Verify(

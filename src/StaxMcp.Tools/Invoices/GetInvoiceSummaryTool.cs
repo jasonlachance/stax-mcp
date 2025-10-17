@@ -84,13 +84,12 @@ public sealed class GetInvoiceSummaryTool
 
         // Validate optional parameters
         var validatedLimit = Math.Max(1, Math.Min(limit ?? 100, 1000));
-        var validatedOffset = Math.Max(0, offset ?? 0);
 
-        _logger.LogInformation("Executing GetInvoiceSummaryTool for date range {StartDate} to {EndDate} with limit {Limit} and offset {Offset}",
-            startDate, endDate, validatedLimit, validatedOffset);
+        _logger.LogInformation("Executing GetInvoiceSummaryTool for date range {StartDate} to {EndDate} with per_page {PerPage}",
+            startDate, endDate, validatedLimit);
 
         // Check cache first
-        var cacheKey = $"invoice_summary:{startDate}:{endDate}:{validatedLimit}:{validatedOffset}";
+        var cacheKey = $"invoice_summary:{startDate}:{endDate}:{validatedLimit}";
         var cachedResult = await _cache.GetStringAsync(cacheKey, cancellationToken);
 
         if (!string.IsNullOrEmpty(cachedResult))
@@ -111,19 +110,39 @@ public sealed class GetInvoiceSummaryTool
             }
         }        try
         {
-            // Build query parameters for invoice API call
-            var queryParams = new Dictionary<string, string>
+            // Fetch all invoices across multiple pages
+            var allInvoices = new List<Invoice>();
+            var page = 1;
+            bool hasMore;
+
+            do
             {
-                ["start_date"] = startDate,
-                ["end_date"] = endDate,
-                ["limit"] = validatedLimit.ToString(),
-                ["offset"] = validatedOffset.ToString()
-            };
+                // Build query parameters for invoice API call
+                var queryParams = new Dictionary<string, string>
+                {
+                    ["start_date"] = startDate,
+                    ["end_date"] = endDate,
+                    ["page"] = page.ToString(),
+                    ["per_page"] = validatedLimit.ToString()
+                };
 
-            // Fetch invoice data from API
-            var invoices = await _apiClient.GetAsync<dynamic>("/invoices", queryParams, cancellationToken);
+                // Fetch invoice data from API
+                var response = await _apiClient.GetAsync<InvoiceListResponse>("/invoices", queryParams, cancellationToken);
 
-            if (invoices?.data == null)
+                if (response?.Data != null && response.Data.Count > 0)
+                {
+                    allInvoices.AddRange(response.Data);
+                }
+
+                hasMore = response?.Pagination?.HasNext == true;
+                page++;
+
+                _logger.LogDebug("Fetched {Count} invoices on page {Page}, total so far: {Total}",
+                    response?.Data?.Count ?? 0, page - 1, allInvoices.Count);
+
+            } while (hasMore);
+
+            if (allInvoices.Count == 0)
             {
                 _logger.LogWarning("No invoice data returned from API for date range {StartDate} to {EndDate}",
                     startDate, endDate);
@@ -139,14 +158,14 @@ public sealed class GetInvoiceSummaryTool
             }
 
             // Generate comprehensive invoice analytics
-            var response = await GenerateInvoiceSummaryAsync(invoices.data, startDate, endDate, cancellationToken);
+            var result = await GenerateInvoiceSummaryAsync(allInvoices, startDate, endDate, cancellationToken);
 
             // Cache the result for 5 minutes
-            await CacheResponseAsync(cacheKey, response, cancellationToken);
+            await CacheResponseAsync(cacheKey, result, cancellationToken);
 
-            LogInvoiceSummaryGenerated(response);
+            LogInvoiceSummaryGenerated(result);
 
-            return response;
+            return result;
         }
         catch (Exception ex)
         {
@@ -184,7 +203,7 @@ public sealed class GetInvoiceSummaryTool
     /// <summary>
     /// Generates comprehensive invoice summary analytics from invoice data.
     /// </summary>
-    private async Task<InvoiceSummaryResponse> GenerateInvoiceSummaryAsync(IEnumerable<dynamic> invoices,
+    private async Task<InvoiceSummaryResponse> GenerateInvoiceSummaryAsync(IEnumerable<Invoice> invoices,
         string startDate, string endDate, CancellationToken cancellationToken)
     {
         var invoiceList = invoices.ToList();
@@ -218,16 +237,16 @@ public sealed class GetInvoiceSummaryTool
     /// <summary>
     /// Generates overall invoice summary statistics.
     /// </summary>
-    private InvoiceSummary GenerateInvoiceSummary(List<dynamic> invoices, string startDate, string endDate, DateTime currentDate)
+    private InvoiceSummary GenerateInvoiceSummary(List<Invoice> invoices, string startDate, string endDate, DateTime currentDate)
     {
         var totalInvoices = invoices.Count;
-        var totalAmount = invoices.Sum(i => (long)(i.amount_due ?? 0));
-        var paidInvoices = invoices.Count(i => string.Equals(i.status?.ToString(), "paid", StringComparison.OrdinalIgnoreCase));
+        var totalAmount = invoices.Sum(i => (long)i.Total);
+        var paidInvoices = invoices.Count(i => string.Equals(i.Status, "paid", StringComparison.OrdinalIgnoreCase));
         var unpaidInvoices = totalInvoices - paidInvoices;
 
         var paidAmount = invoices
-            .Where(i => string.Equals(i.status?.ToString(), "paid", StringComparison.OrdinalIgnoreCase))
-            .Sum(i => (long)(i.amount_due ?? 0));
+            .Where(i => string.Equals(i.Status, "paid", StringComparison.OrdinalIgnoreCase))
+            .Sum(i => (long)i.Total);
 
         var outstandingAmount = totalAmount - paidAmount;
         var paymentRate = totalInvoices > 0 ? (decimal)paidInvoices / totalInvoices * 100 : 0;
@@ -236,17 +255,17 @@ public sealed class GetInvoiceSummaryTool
         // Calculate average days to payment for paid invoices
         decimal? averageDaysToPayment = null;
         var paidInvoicesWithDates = invoices
-            .Where(i => string.Equals(i.status?.ToString(), "paid", StringComparison.OrdinalIgnoreCase) &&
-                       DateTime.TryParse(i.created_date?.ToString(), out DateTime _) &&
-                       DateTime.TryParse(i.paid_date?.ToString(), out DateTime _))
+            .Where(i => string.Equals(i.Status, "paid", StringComparison.OrdinalIgnoreCase) &&
+                       !string.IsNullOrEmpty(i.Created) &&
+                       !string.IsNullOrEmpty(i.PaidAt))
             .ToList();
 
         if (paidInvoicesWithDates.Any())
         {
             var totalDays = paidInvoicesWithDates.Sum(i =>
             {
-                var createdDate = DateTime.Parse(i.created_date.ToString());
-                var paidDate = DateTime.Parse(i.paid_date.ToString());
+                var createdDate = DateTime.Parse(i.Created);
+                var paidDate = DateTime.Parse(i.PaidAt!);
                 return (paidDate - createdDate).Days;
             });
 
@@ -272,16 +291,16 @@ public sealed class GetInvoiceSummaryTool
     /// <summary>
     /// Generates invoice status distribution statistics.
     /// </summary>
-    private List<InvoiceStatusStats> GenerateStatusDistribution(List<dynamic> invoices)
+    private List<InvoiceStatusStats> GenerateStatusDistribution(List<Invoice> invoices)
     {
         var totalInvoices = invoices.Count;
 
         return invoices
-            .GroupBy(i => i.status?.ToString() ?? "unknown")
+            .GroupBy(i => i.Status ?? "unknown")
             .Select(g =>
             {
                 var count = g.Count();
-                var amount = g.Sum(i => (long)(i.amount_due ?? 0));
+                var amount = g.Sum(i => (long)i.Total);
                 var percentage = totalInvoices > 0 ? (decimal)count / totalInvoices * 100 : 0;
                 var averageAmount = count > 0 ? (decimal)amount / count : 0;
 
@@ -301,7 +320,7 @@ public sealed class GetInvoiceSummaryTool
     /// <summary>
     /// Generates daily invoice breakdown statistics.
     /// </summary>
-    private async Task<List<DailyInvoiceStats>> GenerateDailyBreakdownAsync(List<dynamic> invoices,
+    private async Task<List<DailyInvoiceStats>> GenerateDailyBreakdownAsync(List<Invoice> invoices,
         string startDate, string endDate, CancellationToken cancellationToken)
     {
         await Task.CompletedTask; // For future async operations
@@ -326,7 +345,7 @@ public sealed class GetInvoiceSummaryTool
         // Process invoices created in the date range
         foreach (var invoice in invoices)
         {
-            if (DateTime.TryParse(invoice.created_date?.ToString(), out DateTime createdDate))
+            if (DateTime.TryParse(invoice.Created, out DateTime createdDate))
             {
                 var dateKey = createdDate.Date;
                 if (dailyStats.ContainsKey(dateKey))
@@ -337,15 +356,16 @@ public sealed class GetInvoiceSummaryTool
                         Date = existing.Date,
                         InvoicesCreated = existing.InvoicesCreated + 1,
                         InvoicesPaid = existing.InvoicesPaid,
-                        CreatedAmount = existing.CreatedAmount + (long)(invoice.amount_due ?? 0),
+                        CreatedAmount = existing.CreatedAmount + (long)invoice.Total,
                         PaidAmount = existing.PaidAmount
                     };
                 }
             }
 
             // Process payments in the date range
-            if (DateTime.TryParse(invoice.paid_date?.ToString(), out DateTime paidDate) &&
-                string.Equals(invoice.status?.ToString(), "paid", StringComparison.OrdinalIgnoreCase))
+            if (!string.IsNullOrEmpty(invoice.PaidAt) &&
+                DateTime.TryParse(invoice.PaidAt, out DateTime paidDate) &&
+                string.Equals(invoice.Status, "paid", StringComparison.OrdinalIgnoreCase))
             {
                 var dateKey = paidDate.Date;
                 if (dailyStats.ContainsKey(dateKey))
@@ -357,7 +377,7 @@ public sealed class GetInvoiceSummaryTool
                         InvoicesCreated = existing.InvoicesCreated,
                         InvoicesPaid = existing.InvoicesPaid + 1,
                         CreatedAmount = existing.CreatedAmount,
-                        PaidAmount = existing.PaidAmount + (long)(invoice.amount_due ?? 0)
+                        PaidAmount = existing.PaidAmount + (long)invoice.Total
                     };
                 }
             }
@@ -371,21 +391,22 @@ public sealed class GetInvoiceSummaryTool
     /// <summary>
     /// Generates accounts receivable aging analysis.
     /// </summary>
-    private InvoiceAgingAnalysis GenerateAgingAnalysis(List<dynamic> invoices, DateTime currentDate)
+    private InvoiceAgingAnalysis GenerateAgingAnalysis(List<Invoice> invoices, DateTime currentDate)
     {
         var unpaidInvoices = invoices
-            .Where(i => !string.Equals(i.status?.ToString(), "paid", StringComparison.OrdinalIgnoreCase))
+            .Where(i => !string.Equals(i.Status, "paid", StringComparison.OrdinalIgnoreCase))
             .ToList();
 
-        var current = new List<dynamic>();
-        var days1To30 = new List<dynamic>();
-        var days31To60 = new List<dynamic>();
-        var days61To90 = new List<dynamic>();
-        var daysOver90 = new List<dynamic>();
+        var current = new List<Invoice>();
+        var days1To30 = new List<Invoice>();
+        var days31To60 = new List<Invoice>();
+        var days61To90 = new List<Invoice>();
+        var daysOver90 = new List<Invoice>();
 
         foreach (var invoice in unpaidInvoices)
         {
-            if (DateTime.TryParse(invoice.due_date?.ToString(), out DateTime dueDate))
+            if (!string.IsNullOrEmpty(invoice.DueDate) &&
+                DateTime.TryParse(invoice.DueDate, out DateTime dueDate))
             {
                 var daysPastDue = (currentDate - dueDate).Days;
 
@@ -417,7 +438,7 @@ public sealed class GetInvoiceSummaryTool
             }
         }
 
-        var totalOutstanding = unpaidInvoices.Sum(i => (long)(i.amount_due ?? 0));
+        var totalOutstanding = unpaidInvoices.Sum(i => (long)i.Total);
 
         return new InvoiceAgingAnalysis
         {
@@ -433,10 +454,10 @@ public sealed class GetInvoiceSummaryTool
     /// <summary>
     /// Creates an aging bucket from a list of invoices.
     /// </summary>
-    private AgingBucket CreateAgingBucket(List<dynamic> invoices, long totalOutstanding)
+    private AgingBucket CreateAgingBucket(List<Invoice> invoices, long totalOutstanding)
     {
         var count = invoices.Count;
-        var amount = invoices.Sum(i => (long)(i.amount_due ?? 0));
+        var amount = invoices.Sum(i => (long)i.Total);
         var percentage = totalOutstanding > 0 ? (decimal)amount / totalOutstanding * 100 : 0;
 
         return new AgingBucket
@@ -450,27 +471,27 @@ public sealed class GetInvoiceSummaryTool
     /// <summary>
     /// Generates customer invoice analysis and insights.
     /// </summary>
-    private List<CustomerInvoiceStats> GenerateCustomerAnalysis(List<dynamic> invoices)
+    private List<CustomerInvoiceStats> GenerateCustomerAnalysis(List<Invoice> invoices)
     {
         return invoices
-            .GroupBy(i => i.customer_id?.ToString() ?? "unknown")
+            .GroupBy(i => i.CustomerId ?? "unknown")
             .Select(g =>
             {
                 var customerInvoices = g.ToList();
-                var totalAmount = customerInvoices.Sum(i => (long)(i.amount_due ?? 0));
+                var totalAmount = customerInvoices.Sum(i => (long)i.Total);
                 var paidInvoices = customerInvoices.Count(i =>
-                    string.Equals(i.status?.ToString(), "paid", StringComparison.OrdinalIgnoreCase));
+                    string.Equals(i.Status, "paid", StringComparison.OrdinalIgnoreCase));
                 var unpaidAmount = customerInvoices
-                    .Where(i => !string.Equals(i.status?.ToString(), "paid", StringComparison.OrdinalIgnoreCase))
-                    .Sum(i => (long)(i.amount_due ?? 0));
+                    .Where(i => !string.Equals(i.Status, "paid", StringComparison.OrdinalIgnoreCase))
+                    .Sum(i => (long)i.Total);
 
                 var paymentRate = customerInvoices.Count > 0 ? (decimal)paidInvoices / customerInvoices.Count * 100 : 0;
                 var averageAmount = customerInvoices.Count > 0 ? (decimal)totalAmount / customerInvoices.Count : 0;
 
                 // Get the most recent invoice
                 var mostRecentInvoice = customerInvoices
-                    .Where(i => DateTime.TryParse(i.created_date?.ToString(), out DateTime _))
-                    .OrderByDescending(i => DateTime.Parse(i.created_date.ToString()))
+                    .Where(i => !string.IsNullOrEmpty(i.Created))
+                    .OrderByDescending(i => DateTime.Parse(i.Created))
                     .FirstOrDefault();
 
                 // Use first invoice for customer details (they should be consistent)
@@ -479,15 +500,17 @@ public sealed class GetInvoiceSummaryTool
                 return new CustomerInvoiceStats
                 {
                     CustomerId = g.Key,
-                    CustomerName = firstInvoice.customer_name?.ToString(),
-                    CustomerEmail = firstInvoice.customer_email?.ToString(),
-                    CustomerCompany = firstInvoice.customer_company?.ToString(),
+                    CustomerName = firstInvoice.Customer != null
+                        ? $"{firstInvoice.Customer.FirstName} {firstInvoice.Customer.LastName}".Trim()
+                        : null,
+                    CustomerEmail = firstInvoice.Customer?.Email,
+                    CustomerCompany = firstInvoice.Customer?.Company,
                     InvoiceCount = customerInvoices.Count,
                     TotalAmount = totalAmount,
                     OutstandingAmount = unpaidAmount,
                     AverageAmount = averageAmount,
                     PaymentRate = paymentRate,
-                    LastInvoice = mostRecentInvoice?.created_date?.ToString()
+                    LastInvoice = mostRecentInvoice?.Created
                 };
             })
             .OrderByDescending(c => c.TotalAmount)

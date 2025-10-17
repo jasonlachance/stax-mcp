@@ -96,7 +96,8 @@ if (!string.IsNullOrWhiteSpace(redisConnection))
         // For Microsoft.Azure.StackExchangeRedis 3.0+, use TokenCredential with ConfigureAsync
         // When deployed to Azure with managed identity, this enables passwordless authentication
         // For local development (non-Azure endpoints), standard Redis connection is used.
-        if (configurationOptions.EndPoints.Any(e => e?.ToString().Contains(".redis.cache.windows.net") == true))
+        if (configurationOptions.EndPoints.Any(e =>
+            e?.ToString()?.Contains(".redis.cache.windows.net", StringComparison.OrdinalIgnoreCase) == true))
         {
             // Use Azure.Identity.DefaultAzureCredential for managed identity auth
             // StackExchange.Redis 2.8+ with Microsoft.Azure.StackExchangeRedis 3.0+ supports AAD token auth
@@ -104,7 +105,8 @@ if (!string.IsNullOrWhiteSpace(redisConnection))
             logger.LogInformation("Configured Azure managed identity for Redis authentication");
         }
 
-        logger.LogInformation("Configured Redis connection: {Endpoint}", configurationOptions.EndPoints.FirstOrDefault());
+        var endpoint = configurationOptions.EndPoints.FirstOrDefault()?.ToString() ?? "<unknown>";
+        logger.LogInformation("Configured Redis connection: {Endpoint}", endpoint);
         return ConnectionMultiplexer.Connect(configurationOptions);
     });    // Add Redis instrumentation to OpenTelemetry
     // Note: This requires StackExchange.Redis connection to be available

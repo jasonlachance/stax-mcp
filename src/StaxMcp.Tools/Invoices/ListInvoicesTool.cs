@@ -121,10 +121,9 @@ public sealed class ListInvoicesTool
                 response.Pagination?.TotalPages ?? 1,
                 response.Pagination?.Total ?? response.Data.Count);
 
-            var successResponse = JsonSerializer.Serialize(new
+            var jsonResult = JsonSerializer.Serialize(response, new JsonSerializerOptions
             {
-                success = true,
-                data = response
+                WriteIndented = true
             });
 
             // Cache the response
@@ -132,9 +131,9 @@ public sealed class ListInvoicesTool
             {
                 AbsoluteExpirationRelativeToNow = TimeSpan.FromSeconds(CacheTtlSeconds)
             };
-            await _cache.SetStringAsync(cacheKey, successResponse, cacheOptions, cancellationToken);
+            await _cache.SetStringAsync(cacheKey, jsonResult, cacheOptions, cancellationToken);
 
-            return successResponse;
+            return jsonResult;
         }
         catch (UnauthorizedAccessException ex)
         {

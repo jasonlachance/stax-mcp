@@ -39,7 +39,7 @@ public sealed class GetPaymentMethodToolTests
             .ReturnsAsync((byte[]?)null);
 
         _mockApiClient
-            .Setup(x => x.GetAsync<PaymentMethod>(
+            .Setup(x => x.GetAsync<PaymentMethod?>(
                 $"/payment-method/{paymentMethodId}",
                 It.IsAny<CancellationToken>()))
             .ReturnsAsync(paymentMethod);
@@ -81,7 +81,7 @@ public sealed class GetPaymentMethodToolTests
         deserializedResult!.Id.Should().Be(paymentMethodId);
 
         _mockApiClient.Verify(
-            x => x.GetAsync<PaymentMethod>(
+            x => x.GetAsync<PaymentMethod?>(
                 It.IsAny<string>(),
                 It.IsAny<CancellationToken>()),
             Times.Never,
@@ -100,7 +100,7 @@ public sealed class GetPaymentMethodToolTests
             .ReturnsAsync((byte[]?)null);
 
         _mockApiClient
-            .Setup(x => x.GetAsync<PaymentMethod>(
+            .Setup(x => x.GetAsync<PaymentMethod?>(
                 It.IsAny<string>(),
                 It.IsAny<CancellationToken>()))
             .ReturnsAsync(paymentMethod);
@@ -162,7 +162,7 @@ public sealed class GetPaymentMethodToolTests
             .ReturnsAsync((byte[]?)null);
 
         _mockApiClient
-            .Setup(x => x.GetAsync<PaymentMethod>(
+            .Setup(x => x.GetAsync<PaymentMethod?>(
                 It.IsAny<string>(),
                 It.IsAny<CancellationToken>()))
             .ReturnsAsync((PaymentMethod?)null);
@@ -187,7 +187,7 @@ public sealed class GetPaymentMethodToolTests
             .ReturnsAsync((byte[]?)null);
 
         _mockApiClient
-            .Setup(x => x.GetAsync<PaymentMethod>(
+            .Setup(x => x.GetAsync<PaymentMethod?>(
                 It.IsAny<string>(),
                 It.IsAny<CancellationToken>()))
             .ThrowsAsync(new UnauthorizedAccessException("Invalid API key"));
@@ -211,7 +211,7 @@ public sealed class GetPaymentMethodToolTests
             .ReturnsAsync((byte[]?)null);
 
         _mockApiClient
-            .Setup(x => x.GetAsync<PaymentMethod>(
+            .Setup(x => x.GetAsync<PaymentMethod?>(
                 It.IsAny<string>(),
                 It.IsAny<CancellationToken>()))
             .ThrowsAsync(new HttpRequestException("429 Too Many Requests"));
@@ -235,7 +235,7 @@ public sealed class GetPaymentMethodToolTests
             .ReturnsAsync((byte[]?)null);
 
         _mockApiClient
-            .Setup(x => x.GetAsync<PaymentMethod>(
+            .Setup(x => x.GetAsync<PaymentMethod?>(
                 It.IsAny<string>(),
                 It.IsAny<CancellationToken>()))
             .ThrowsAsync(new HttpRequestException("Network error"));
@@ -261,7 +261,7 @@ public sealed class GetPaymentMethodToolTests
             .ThrowsAsync(new InvalidOperationException("Cache unavailable"));
 
         _mockApiClient
-            .Setup(x => x.GetAsync<PaymentMethod>(
+            .Setup(x => x.GetAsync<PaymentMethod?>(
                 It.IsAny<string>(),
                 It.IsAny<CancellationToken>()))
             .ReturnsAsync(paymentMethod);
@@ -278,7 +278,7 @@ public sealed class GetPaymentMethodToolTests
         deserializedResult!.Id.Should().Be(paymentMethodId);
 
         _mockApiClient.Verify(
-            x => x.GetAsync<PaymentMethod>(
+            x => x.GetAsync<PaymentMethod?>(
                 It.IsAny<string>(),
                 It.IsAny<CancellationToken>()),
             Times.Once,

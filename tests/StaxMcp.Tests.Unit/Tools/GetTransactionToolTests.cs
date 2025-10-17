@@ -37,7 +37,7 @@ public sealed class GetTransactionToolTests
         _mockCache.Setup(x => x.GetAsync(It.IsAny<string>(), It.IsAny<CancellationToken>()))
             .ReturnsAsync((byte[]?)null);
 
-        _mockApiClient.Setup(x => x.GetAsync<Transaction>(
+        _mockApiClient.Setup(x => x.GetAsync<Transaction?>(
                 $"/transaction/{transactionId}",
                 It.IsAny<CancellationToken>()))
             .ReturnsAsync(transaction);
@@ -73,7 +73,7 @@ public sealed class GetTransactionToolTests
         Assert.Contains(transactionId, result);
 
         // Verify API was NOT called
-        _mockApiClient.Verify(x => x.GetAsync<Transaction>(
+        _mockApiClient.Verify(x => x.GetAsync<Transaction?>(
             It.IsAny<string>(),
             It.IsAny<CancellationToken>()), Times.Never,
             "Should not call API when cached data exists");
@@ -89,7 +89,7 @@ public sealed class GetTransactionToolTests
         _mockCache.Setup(x => x.GetAsync(It.IsAny<string>(), It.IsAny<CancellationToken>()))
             .ReturnsAsync((byte[]?)null);
 
-        _mockApiClient.Setup(x => x.GetAsync<Transaction>(
+        _mockApiClient.Setup(x => x.GetAsync<Transaction?>(
                 It.IsAny<string>(),
                 It.IsAny<CancellationToken>()))
             .ReturnsAsync(transaction);
@@ -137,7 +137,7 @@ public sealed class GetTransactionToolTests
         _mockCache.Setup(x => x.GetAsync(It.IsAny<string>(), It.IsAny<CancellationToken>()))
             .ReturnsAsync((byte[]?)null);
 
-        _mockApiClient.Setup(x => x.GetAsync<Transaction>(
+        _mockApiClient.Setup(x => x.GetAsync<Transaction?>(
                 It.IsAny<string>(),
                 It.IsAny<CancellationToken>()))
             .ReturnsAsync((Transaction?)null);
@@ -159,7 +159,7 @@ public sealed class GetTransactionToolTests
         _mockCache.Setup(x => x.GetAsync(It.IsAny<string>(), It.IsAny<CancellationToken>()))
             .ReturnsAsync((byte[]?)null);
 
-        _mockApiClient.Setup(x => x.GetAsync<Transaction>(
+        _mockApiClient.Setup(x => x.GetAsync<Transaction?>(
                 It.IsAny<string>(),
                 It.IsAny<CancellationToken>()))
             .ThrowsAsync(new UnauthorizedAccessException("Invalid API key"));
@@ -181,7 +181,7 @@ public sealed class GetTransactionToolTests
         _mockCache.Setup(x => x.GetAsync(It.IsAny<string>(), It.IsAny<CancellationToken>()))
             .ReturnsAsync((byte[]?)null);
 
-        _mockApiClient.Setup(x => x.GetAsync<Transaction>(
+        _mockApiClient.Setup(x => x.GetAsync<Transaction?>(
                 It.IsAny<string>(),
                 It.IsAny<CancellationToken>()))
             .ThrowsAsync(new InvalidOperationException("Rate limit exceeded"));
@@ -202,7 +202,7 @@ public sealed class GetTransactionToolTests
         _mockCache.Setup(x => x.GetAsync(It.IsAny<string>(), It.IsAny<CancellationToken>()))
             .ReturnsAsync((byte[]?)null);
 
-        _mockApiClient.Setup(x => x.GetAsync<Transaction>(
+        _mockApiClient.Setup(x => x.GetAsync<Transaction?>(
                 It.IsAny<string>(),
                 It.IsAny<CancellationToken>()))
             .ThrowsAsync(new HttpRequestException("Network error"));
@@ -225,7 +225,7 @@ public sealed class GetTransactionToolTests
         _mockCache.Setup(x => x.GetAsync(It.IsAny<string>(), It.IsAny<CancellationToken>()))
             .ThrowsAsync(new InvalidOperationException("Cache unavailable"));
 
-        _mockApiClient.Setup(x => x.GetAsync<Transaction>(
+        _mockApiClient.Setup(x => x.GetAsync<Transaction?>(
                 It.IsAny<string>(),
                 It.IsAny<CancellationToken>()))
             .ReturnsAsync(transaction);

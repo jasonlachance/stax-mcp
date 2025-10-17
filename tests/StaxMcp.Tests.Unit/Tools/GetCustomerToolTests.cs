@@ -37,7 +37,7 @@ public sealed class GetCustomerToolTests
         _mockCache.Setup(x => x.GetAsync(It.IsAny<string>(), default))
             .ReturnsAsync((byte[]?)null);
 
-        _mockApiClient.Setup(x => x.GetAsync<Customer>(
+        _mockApiClient.Setup(x => x.GetAsync<Customer?>(
                 $"/customer/{customerId}",
                 It.IsAny<CancellationToken>()))
             .ReturnsAsync(customer);
@@ -73,7 +73,7 @@ public sealed class GetCustomerToolTests
         Assert.Contains(customerId, result);
 
         // Verify API was NOT called
-        _mockApiClient.Verify(x => x.GetAsync<Customer>(
+        _mockApiClient.Verify(x => x.GetAsync<Customer?>(
             It.IsAny<string>(),
             It.IsAny<CancellationToken>()), Times.Never);
     }
@@ -88,7 +88,7 @@ public sealed class GetCustomerToolTests
         _mockCache.Setup(x => x.GetAsync(It.IsAny<string>(), default))
             .ReturnsAsync((byte[]?)null);
 
-        _mockApiClient.Setup(x => x.GetAsync<Customer>(
+        _mockApiClient.Setup(x => x.GetAsync<Customer?>(
                 It.IsAny<string>(),
                 It.IsAny<CancellationToken>()))
             .ReturnsAsync(customer);
@@ -135,7 +135,7 @@ public sealed class GetCustomerToolTests
         _mockCache.Setup(x => x.GetAsync(It.IsAny<string>(), default))
             .ReturnsAsync((byte[]?)null);
 
-        _mockApiClient.Setup(x => x.GetAsync<Customer>(
+        _mockApiClient.Setup(x => x.GetAsync<Customer?>(
                 It.IsAny<string>(),
                 It.IsAny<CancellationToken>()))
             .ReturnsAsync((Customer?)null);
@@ -157,7 +157,7 @@ public sealed class GetCustomerToolTests
         _mockCache.Setup(x => x.GetAsync(It.IsAny<string>(), default))
             .ReturnsAsync((byte[]?)null);
 
-        _mockApiClient.Setup(x => x.GetAsync<Customer>(
+        _mockApiClient.Setup(x => x.GetAsync<Customer?>(
                 It.IsAny<string>(),
                 It.IsAny<CancellationToken>()))
             .ThrowsAsync(new UnauthorizedAccessException("Invalid API key"));
@@ -179,7 +179,7 @@ public sealed class GetCustomerToolTests
         _mockCache.Setup(x => x.GetAsync(It.IsAny<string>(), default))
             .ReturnsAsync((byte[]?)null);
 
-        _mockApiClient.Setup(x => x.GetAsync<Customer>(
+        _mockApiClient.Setup(x => x.GetAsync<Customer?>(
                 It.IsAny<string>(),
                 It.IsAny<CancellationToken>()))
             .ThrowsAsync(new InvalidOperationException("Rate limit exceeded"));
@@ -200,7 +200,7 @@ public sealed class GetCustomerToolTests
         _mockCache.Setup(x => x.GetAsync(It.IsAny<string>(), default))
             .ReturnsAsync((byte[]?)null);
 
-        _mockApiClient.Setup(x => x.GetAsync<Customer>(
+        _mockApiClient.Setup(x => x.GetAsync<Customer?>(
                 It.IsAny<string>(),
                 It.IsAny<CancellationToken>()))
             .ThrowsAsync(new HttpRequestException("Network error"));
@@ -223,7 +223,7 @@ public sealed class GetCustomerToolTests
         _mockCache.Setup(x => x.GetAsync(It.IsAny<string>(), default))
             .ThrowsAsync(new InvalidOperationException("Cache unavailable"));
 
-        _mockApiClient.Setup(x => x.GetAsync<Customer>(
+        _mockApiClient.Setup(x => x.GetAsync<Customer?>(
                 It.IsAny<string>(),
                 It.IsAny<CancellationToken>()))
             .ReturnsAsync(customer);

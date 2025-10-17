@@ -37,7 +37,7 @@ public sealed class GetInvoiceToolTests
         _mockCache.Setup(x => x.GetAsync(It.IsAny<string>(), default))
             .ReturnsAsync((byte[]?)null);
 
-        _mockApiClient.Setup(x => x.GetAsync<Invoice>(
+        _mockApiClient.Setup(x => x.GetAsync<Invoice?>(
                 $"/invoice/{invoiceId}",
                 It.IsAny<CancellationToken>()))
             .ReturnsAsync(invoice);
@@ -73,7 +73,7 @@ public sealed class GetInvoiceToolTests
         Assert.Contains(invoiceId, result);
 
         // Verify API was NOT called
-        _mockApiClient.Verify(x => x.GetAsync<Invoice>(
+        _mockApiClient.Verify(x => x.GetAsync<Invoice?>(
             It.IsAny<string>(),
             It.IsAny<CancellationToken>()), Times.Never);
     }
@@ -88,7 +88,7 @@ public sealed class GetInvoiceToolTests
         _mockCache.Setup(x => x.GetAsync(It.IsAny<string>(), default))
             .ReturnsAsync((byte[]?)null);
 
-        _mockApiClient.Setup(x => x.GetAsync<Invoice>(
+        _mockApiClient.Setup(x => x.GetAsync<Invoice?>(
                 It.IsAny<string>(),
                 It.IsAny<CancellationToken>()))
             .ReturnsAsync(invoice);
@@ -135,7 +135,7 @@ public sealed class GetInvoiceToolTests
         _mockCache.Setup(x => x.GetAsync(It.IsAny<string>(), default))
             .ReturnsAsync((byte[]?)null);
 
-        _mockApiClient.Setup(x => x.GetAsync<Invoice>(
+        _mockApiClient.Setup(x => x.GetAsync<Invoice?>(
                 It.IsAny<string>(),
                 It.IsAny<CancellationToken>()))
             .ReturnsAsync((Invoice?)null);
@@ -157,7 +157,7 @@ public sealed class GetInvoiceToolTests
         _mockCache.Setup(x => x.GetAsync(It.IsAny<string>(), default))
             .ReturnsAsync((byte[]?)null);
 
-        _mockApiClient.Setup(x => x.GetAsync<Invoice>(
+        _mockApiClient.Setup(x => x.GetAsync<Invoice?>(
                 It.IsAny<string>(),
                 It.IsAny<CancellationToken>()))
             .ThrowsAsync(new UnauthorizedAccessException("Invalid API key"));
@@ -179,7 +179,7 @@ public sealed class GetInvoiceToolTests
         _mockCache.Setup(x => x.GetAsync(It.IsAny<string>(), default))
             .ReturnsAsync((byte[]?)null);
 
-        _mockApiClient.Setup(x => x.GetAsync<Invoice>(
+        _mockApiClient.Setup(x => x.GetAsync<Invoice?>(
                 It.IsAny<string>(),
                 It.IsAny<CancellationToken>()))
             .ThrowsAsync(new InvalidOperationException("Rate limit exceeded"));
@@ -200,7 +200,7 @@ public sealed class GetInvoiceToolTests
         _mockCache.Setup(x => x.GetAsync(It.IsAny<string>(), default))
             .ReturnsAsync((byte[]?)null);
 
-        _mockApiClient.Setup(x => x.GetAsync<Invoice>(
+        _mockApiClient.Setup(x => x.GetAsync<Invoice?>(
                 It.IsAny<string>(),
                 It.IsAny<CancellationToken>()))
             .ThrowsAsync(new HttpRequestException("Network error"));
@@ -223,7 +223,7 @@ public sealed class GetInvoiceToolTests
         _mockCache.Setup(x => x.GetAsync(It.IsAny<string>(), default))
             .ThrowsAsync(new InvalidOperationException("Cache unavailable"));
 
-        _mockApiClient.Setup(x => x.GetAsync<Invoice>(
+        _mockApiClient.Setup(x => x.GetAsync<Invoice?>(
                 It.IsAny<string>(),
                 It.IsAny<CancellationToken>()))
             .ReturnsAsync(invoice);
