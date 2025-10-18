@@ -124,30 +124,39 @@
     },
     {
       "type": "Microsoft.Cache/redisEnterprise",
-      "apiVersion": "2025-07-01",
+      "apiVersion": "2025-05-01-preview",
       "name": "[variables('redisCacheName')]",
       "location": "[parameters('location')]",
       "sku": {
         "name": "Balanced_B0"
       },
       "properties": {
-        "minimumTlsVersion": "1.2",
-        "publicNetworkAccess": "Enabled",
         "highAvailability": "Enabled"
       },
       "tags": "[variables('commonTags')]"
     },
     {
       "type": "Microsoft.Cache/redisEnterprise/databases",
-      "apiVersion": "2025-07-01",
+      "apiVersion": "2025-05-01-preview",
       "name": "[concat(variables('redisCacheName'), '/default')]",
       "dependsOn": [
         "[resourceId('Microsoft.Cache/redisEnterprise', variables('redisCacheName'))]"
       ],
       "properties": {
         "clientProtocol": "Encrypted",
-        "port": 10000,
-        "evictionPolicy": "VolatileLRU"
+        "evictionPolicy": "AllKeysLRU",
+        "clusteringPolicy": "OSSCluster",
+        "deferUpgrade": "NotDeferred",
+        "modules": [
+          {
+            "name": "RedisJSON"
+          }
+        ],
+        "persistence": {
+          "aofEnabled": false,
+          "rdbEnabled": false
+        },
+        "accessKeysAuthentication": "Disabled"
       }
     },
     {
