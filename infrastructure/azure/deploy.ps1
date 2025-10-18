@@ -464,11 +464,15 @@ if (-not $AppOnly -and -not $RbacOnly) {
 
         # Step 1: Update ingress to ensure port is set correctly
         Write-Host "   Setting ingress target port to 8080..." -ForegroundColor Gray
-        az containerapp ingress update `
+        $ingressResult = az containerapp ingress update `
             --name $containerAppName `
             --resource-group $ResourceGroupName `
             --target-port 8080 `
-            --output none 2>&1
+            --output json 2>&1 | ConvertFrom-Json
+
+        if ($LASTEXITCODE -ne 0 -or -not $ingressResult) {
+            Write-Warning "Failed to update ingress, but continuing with deployment..."
+        }
 
         # Step 2: Update container image and environment variables
         # Capture the full error output
