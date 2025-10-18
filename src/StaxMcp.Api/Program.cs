@@ -120,21 +120,35 @@ if (!string.IsNullOrWhiteSpace(redisConnection))
         var logger = sp.GetRequiredService<ILogger<Program>>();
         var configurationOptions = ConfigurationOptions.Parse(redisConnection);
 
-        // Configure Azure managed identity authentication for Redis Cache
-        // For Microsoft.Azure.StackExchangeRedis 3.0+, use TokenCredential with ConfigureAsync
-        // When deployed to Azure with managed identity, this enables passwordless authentication
-        // For local development (non-Azure endpoints), standard Redis connection is used.
-        if (configurationOptions.EndPoints.Any(e =>
-            e?.ToString()?.Contains(".redis.cache.windows.net", StringComparison.OrdinalIgnoreCase) == true))
+        // Configure Azure managed identity authentication for Redis Enterprise and Azure Cache for Redis
+        // Check if this is an Azure Redis endpoint (both .redis.azure.net for Enterprise and .redis.cache.windows.net for Azure Cache)
+        var endpoint = configurationOptions.EndPoints.FirstOrDefault()?.ToString() ?? "<unknown>";
+        var isAzureRedis = endpoint.Contains(".redis.azure.net", StringComparison.OrdinalIgnoreCase) ||
+                          endpoint.Contains(".redis.cache.windows.net", StringComparison.OrdinalIgnoreCase);
+
+        if (isAzureRedis)
         {
-            // Use Azure.Identity.DefaultAzureCredential for managed identity auth
-            // StackExchange.Redis 2.8+ with Microsoft.Azure.StackExchangeRedis 3.0+ supports AAD token auth
-            configurationOptions.User = "SYSTEM"; // Use managed identity user
-            logger.LogInformation("Configured Azure managed identity for Redis authentication");
+            try
+            {
+                // Use Azure Entra ID (formerly Azure AD) authentication with managed identity
+                // This requires Microsoft.Azure.StackExchangeRedis package
+                var credential = new DefaultAzureCredential();
+
+                // Configure for Entra ID authentication
+                configurationOptions.ConfigureForAzureWithTokenCredentialAsync(credential).GetAwaiter().GetResult();
+
+                logger.LogInformation("Configured Azure Managed Identity authentication for Redis at {Endpoint}", endpoint);
+            }
+            catch (Exception ex)
+            {
+                logger.LogError(ex, "Failed to configure managed identity for Redis. Falling back to connection string authentication.");
+            }
+        }
+        else
+        {
+            logger.LogInformation("Using standard Redis connection (non-Azure endpoint): {Endpoint}", endpoint);
         }
 
-        var endpoint = configurationOptions.EndPoints.FirstOrDefault()?.ToString() ?? "<unknown>";
-        logger.LogInformation("Configured Redis connection: {Endpoint}", endpoint);
         return ConnectionMultiplexer.Connect(configurationOptions);
     });
 

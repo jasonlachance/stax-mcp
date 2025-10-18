@@ -32,6 +32,7 @@
     "logAnalyticsName": "[concat(variables('resourcePrefix'), '-logs')]",
     "appInsightsName": "[concat(variables('resourcePrefix'), '-ai')]",
     "keyVaultName": "[concat('kv-', replace(variables('resourcePrefix'), '-', ''))]",
+    "redisCacheName": "[concat('redis-', replace(variables('resourcePrefix'), '-', ''))]",
     "commonTags": {
       "environment": "[parameters('environment')]",
       "project": "stax-mcp",
@@ -120,6 +121,34 @@
         }
       },
       "tags": "[variables('commonTags')]"
+    },
+    {
+      "type": "Microsoft.Cache/redisEnterprise",
+      "apiVersion": "2025-07-01",
+      "name": "[variables('redisCacheName')]",
+      "location": "[parameters('location')]",
+      "sku": {
+        "name": "Balanced_B0"
+      },
+      "properties": {
+        "minimumTlsVersion": "1.2",
+        "publicNetworkAccess": "Enabled",
+        "highAvailability": "Enabled"
+      },
+      "tags": "[variables('commonTags')]"
+    },
+    {
+      "type": "Microsoft.Cache/redisEnterprise/databases",
+      "apiVersion": "2025-07-01",
+      "name": "[concat(variables('redisCacheName'), '/default')]",
+      "dependsOn": [
+        "[resourceId('Microsoft.Cache/redisEnterprise', variables('redisCacheName'))]"
+      ],
+      "properties": {
+        "clientProtocol": "Encrypted",
+        "port": 10000,
+        "evictionPolicy": "VolatileLRU"
+      }
     },
     {
       "type": "Microsoft.Insights/metricAlerts",
@@ -212,6 +241,18 @@
     "keyVaultName": {
       "type": "string",
       "value": "[variables('keyVaultName')]"
+    },
+    "redisCacheName": {
+      "type": "string",
+      "value": "[variables('redisCacheName')]"
+    },
+    "redisCacheHostName": {
+      "type": "string",
+      "value": "[reference(resourceId('Microsoft.Cache/redisEnterprise', variables('redisCacheName'))).hostName]"
+    },
+    "redisCacheSslPort": {
+      "type": "int",
+      "value": 10000
     }
   }
 }

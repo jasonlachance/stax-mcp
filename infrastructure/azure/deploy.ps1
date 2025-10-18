@@ -70,6 +70,9 @@ function Get-InfrastructureOutputs {
         AppInsightsConnectionString = $infraOutputs.applicationInsightsConnectionString.value
         KeyVaultUrl = $infraOutputs.keyVaultUrl.value
         KeyVaultName = $infraOutputs.keyVaultName.value
+        RedisCacheName = $infraOutputs.redisCacheName.value
+        RedisCacheHostName = $infraOutputs.redisCacheHostName.value
+        RedisCacheSslPort = $infraOutputs.redisCacheSslPort.value
     }
 }
 
@@ -211,10 +214,14 @@ if (-not $AppOnly -and -not $RbacOnly) {
     $appInsightsConnectionString = $infraOutputs.applicationInsightsConnectionString.value
     $keyVaultUrl = $infraOutputs.keyVaultUrl.value
     $keyVaultName = $infraOutputs.keyVaultName.value
+    $redisCacheName = $infraOutputs.redisCacheName.value
+    $redisCacheHostName = $infraOutputs.redisCacheHostName.value
+    $redisCacheSslPort = $infraOutputs.redisCacheSslPort.value
 
     Write-Host "[OK] Infrastructure deployed successfully!" -ForegroundColor Green
     Write-Host "   Registry: $registryServer" -ForegroundColor Gray
     Write-Host "   Key Vault: $keyVaultUrl" -ForegroundColor Gray
+    Write-Host "   Redis Cache: $redisCacheHostName" -ForegroundColor Gray
     $deploymentState.InfrastructureDeployed = $true
 
     if ($InfrastructureOnly) {
@@ -232,6 +239,9 @@ if (-not $AppOnly -and -not $RbacOnly) {
     $appInsightsConnectionString = $infraInfo.AppInsightsConnectionString
     $keyVaultUrl = $infraInfo.KeyVaultUrl
     $keyVaultName = $infraInfo.KeyVaultName
+    $redisCacheName = $infraInfo.RedisCacheName
+    $redisCacheHostName = $infraInfo.RedisCacheHostName
+    $redisCacheSslPort = $infraInfo.RedisCacheSslPort
 }
 
 # =============================================================================
@@ -387,6 +397,7 @@ az deployment group create `
     --parameters containerAppPrincipalId=$containerAppPrincipalId `
     --parameters keyVaultName=$keyVaultName `
     --parameters containerRegistryName=$registryName `
+    --parameters redisCacheName=$redisCacheName `
     --name $rbacDeploymentName `
     --mode Incremental `
     --output table
@@ -448,6 +459,9 @@ if (-not $AppOnly -and -not $RbacOnly) {
 
         Write-Host "   Attempting to update Container App to ACR image..." -ForegroundColor Cyan
 
+        # Build Redis connection string (SSL enabled, using managed identity)
+        $redisConnectionString = "${redisCacheHostName}:${redisCacheSslPort},ssl=True,abortConnect=False"
+
         # Capture the full error output
         $updateOutput = az containerapp update `
             --name $containerAppName `
@@ -457,6 +471,7 @@ if (-not $AppOnly -and -not $RbacOnly) {
                 ASPNETCORE_ENVIRONMENT=$Environment `
                 "ApplicationInsights__ConnectionString=$appInsightsConnectionString" `
                 "KeyVault__Url=$keyVaultUrl" `
+                "Redis__ConnectionString=$redisConnectionString" `
             --output table 2>&1
 
         if ($LASTEXITCODE -eq 0) {

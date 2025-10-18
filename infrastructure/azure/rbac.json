@@ -34,13 +34,20 @@
       "metadata": {
         "description": "Name of the Container Registry"
       }
+    },
+    "redisCacheName": {
+      "type": "string",
+      "metadata": {
+        "description": "Name of the Redis Cache"
+      }
     }
   },
   "variables": {
     "resourcePrefix": "[concat(parameters('appName'), '-', parameters('environment'))]",
     "containerAppName": "[concat(variables('resourcePrefix'), '-app')]",
     "keyVaultSecretsUserRoleId": "4633458b-17de-408a-b874-0445c86b69e6",
-    "acrPullRoleId": "7f951dda-4ed3-4680-a7ca-43fe172d538d"
+    "acrPullRoleId": "7f951dda-4ed3-4680-a7ca-43fe172d538d",
+    "redisContributorRoleId": "e0f68234-74aa-48ed-b826-c38b57376e17"
   },
   "resources": [
     {
@@ -64,6 +71,17 @@
         "principalId": "[parameters('containerAppPrincipalId')]",
         "principalType": "ServicePrincipal"
       }
+    },
+    {
+      "type": "Microsoft.Authorization/roleAssignments",
+      "apiVersion": "2022-04-01",
+      "name": "[guid(resourceGroup().id, variables('containerAppName'), variables('redisContributorRoleId'))]",
+      "scope": "[resourceId('Microsoft.Cache/redisEnterprise', parameters('redisCacheName'))]",
+      "properties": {
+        "roleDefinitionId": "[subscriptionResourceId('Microsoft.Authorization/roleDefinitions', variables('redisContributorRoleId'))]",
+        "principalId": "[parameters('containerAppPrincipalId')]",
+        "principalType": "ServicePrincipal"
+      }
     }
   ],
   "outputs": {
@@ -74,6 +92,10 @@
     "acrRoleAssignmentId": {
       "type": "string",
       "value": "[guid(resourceGroup().id, variables('containerAppName'), variables('acrPullRoleId'))]"
+    },
+    "redisRoleAssignmentId": {
+      "type": "string",
+      "value": "[guid(resourceGroup().id, variables('containerAppName'), variables('redisContributorRoleId'))]"
     }
   }
 }
