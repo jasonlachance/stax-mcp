@@ -187,7 +187,7 @@ builder.Services.AddHealthChecks()
         redisConnection ?? "localhost:6379",
         name: "redis",
         tags: new[] { "ready" },
-        timeout: TimeSpan.FromSeconds(5));
+        timeout: TimeSpan.FromSeconds(15)); // Increased timeout for managed identity token acquisition
 
 // Configure MCP Server
 try

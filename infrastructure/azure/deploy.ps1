@@ -467,6 +467,8 @@ if (-not $AppOnly -and -not $RbacOnly) {
             --name $containerAppName `
             --resource-group $ResourceGroupName `
             --image $actualImage `
+            --ingress external `
+            --target-port 8080 `
             --set-env-vars `
                 ASPNETCORE_ENVIRONMENT=$Environment `
                 "ApplicationInsights__ConnectionString=$appInsightsConnectionString" `
