@@ -1,0 +1,155 @@
+{
+  "$schema": "https://schema.management.azure.com/schemas/2019-04-01/deploymentTemplate.json#",
+  "contentVersion": "1.0.0.0",
+  "parameters": {
+    "appName": {
+      "type": "string",
+      "defaultValue": "stax-mcp",
+      "metadata": {
+        "description": "Name of the application"
+      }
+    },
+    "environment": {
+      "type": "string",
+      "defaultValue": "dev",
+      "allowedValues": ["dev", "staging", "prod"],
+      "metadata": {
+        "description": "Environment name"
+      }
+    },
+    "location": {
+      "type": "string",
+      "defaultValue": "[resourceGroup().location]",
+      "metadata": {
+        "description": "Location for all resources"
+      }
+    },
+    "containerImage": {
+      "type": "string",
+      "defaultValue": "mcr.microsoft.com/azuredocs/containerapps-helloworld:latest",
+      "metadata": {
+        "description": "Container image to deploy (can be init container or actual app image)"
+      }
+    },
+    "containerAppEnvId": {
+      "type": "string",
+      "metadata": {
+        "description": "Resource ID of the Container App Environment"
+      }
+    },
+    "containerRegistryServer": {
+      "type": "string",
+      "metadata": {
+        "description": "Container registry login server (e.g., acrstaxmcpdev.azurecr.io)"
+      }
+    },
+    "applicationInsightsConnectionString": {
+      "type": "string",
+      "metadata": {
+        "description": "Application Insights connection string"
+      }
+    },
+    "keyVaultUrl": {
+      "type": "string",
+      "metadata": {
+        "description": "Key Vault URL"
+      }
+    }
+  },
+  "variables": {
+    "resourcePrefix": "[concat(parameters('appName'), '-', parameters('environment'))]",
+    "containerAppName": "[concat(variables('resourcePrefix'), '-app')]",
+    "commonTags": {
+      "environment": "[parameters('environment')]",
+      "project": "stax-mcp",
+      "managed-by": "arm-template",
+      "cost-center": "engineering"
+    },
+    "isInitContainer": "[equals(parameters('containerImage'), 'mcr.microsoft.com/azuredocs/containerapps-helloworld:latest')]",
+    "useRegistryAuth": "[not(variables('isInitContainer'))]"
+  },
+  "resources": [
+    {
+      "type": "Microsoft.App/containerApps",
+      "apiVersion": "2023-05-01",
+      "name": "[variables('containerAppName')]",
+      "location": "[parameters('location')]",
+      "identity": {
+        "type": "SystemAssigned"
+      },
+      "properties": {
+        "managedEnvironmentId": "[parameters('containerAppEnvId')]",
+        "configuration": {
+          "secrets": [],
+          "registries": "[if(variables('useRegistryAuth'), createArray(createObject('server', parameters('containerRegistryServer'), 'identity', 'system')), createArray())]",
+          "ingress": {
+            "external": true,
+            "targetPort": "[if(variables('isInitContainer'), 80, 8080)]",
+            "allowInsecure": false,
+            "traffic": [
+              {
+                "weight": 100,
+                "latestRevision": true
+              }
+            ]
+          }
+        },
+        "template": {
+          "containers": [
+            {
+              "image": "[parameters('containerImage')]",
+              "name": "stax-mcp",
+              "env": "[if(variables('isInitContainer'), createArray(), createArray(createObject('name', 'ASPNETCORE_ENVIRONMENT', 'value', parameters('environment')), createObject('name', 'ApplicationInsights__ConnectionString', 'value', parameters('applicationInsightsConnectionString')), createObject('name', 'KeyVault__Url', 'value', parameters('keyVaultUrl'))))]",
+              "resources": {
+                "cpu": 0.25,
+                "memory": "0.5Gi"
+              },
+              "probes": "[if(variables('isInitContainer'), createArray(), createArray(createObject('type', 'Startup', 'httpGet', createObject('path', '/health/startup', 'port', 8080), 'initialDelaySeconds', 10, 'periodSeconds', 10, 'failureThreshold', 30), createObject('type', 'Liveness', 'httpGet', createObject('path', '/health/live', 'port', 8080), 'initialDelaySeconds', 30, 'periodSeconds', 30), createObject('type', 'Readiness', 'httpGet', createObject('path', '/health/ready', 'port', 8080), 'initialDelaySeconds', 10, 'periodSeconds', 15)))]"
+            }
+          ],
+          "scale": {
+            "minReplicas": 1,
+            "maxReplicas": 10,
+            "rules": [
+              {
+                "name": "cpu-rule",
+                "custom": {
+                  "type": "cpu",
+                  "metadata": {
+                    "type": "Utilization",
+                    "value": "70"
+                  }
+                }
+              },
+              {
+                "name": "memory-rule",
+                "custom": {
+                  "type": "memory",
+                  "metadata": {
+                    "type": "Utilization",
+                    "value": "80"
+                  }
+                }
+              }
+            ]
+          }
+        }
+      },
+      "tags": "[variables('commonTags')]"
+    }
+  ],
+  "outputs": {
+    "containerAppName": {
+      "type": "string",
+      "value": "[variables('containerAppName')]"
+    },
+    "containerAppFqdn": {
+      "type": "string",
+      "value": "[reference(resourceId('Microsoft.App/containerApps', variables('containerAppName'))).configuration.ingress.fqdn]"
+    },
+    "containerAppPrincipalId": {
+      "type": "string",
+      "value": "[reference(resourceId('Microsoft.App/containerApps', variables('containerAppName')), '2023-05-01', 'full').identity.principalId]"
+    }
+  }
+}
