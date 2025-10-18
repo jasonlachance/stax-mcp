@@ -120,6 +120,11 @@ if (!string.IsNullOrWhiteSpace(redisConnection))
         var logger = sp.GetRequiredService<ILogger<Program>>();
         var configurationOptions = ConfigurationOptions.Parse(redisConnection);
 
+        // Increase timeouts for managed identity token acquisition
+        // Azure Entra ID token acquisition can take 5-10 seconds on cold start
+        configurationOptions.ConnectTimeout = 15000; // 15 seconds (default is 5 seconds)
+        configurationOptions.SyncTimeout = 15000;    // 15 seconds (default is 5 seconds)
+
         // Configure Azure managed identity authentication for Redis Enterprise and Azure Cache for Redis
         // Check if this is an Azure Redis endpoint (both .redis.azure.net for Enterprise and .redis.cache.windows.net for Azure Cache)
         var endpoint = configurationOptions.EndPoints.FirstOrDefault()?.ToString() ?? "<unknown>";
