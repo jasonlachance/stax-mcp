@@ -462,13 +462,20 @@ if (-not $AppOnly -and -not $RbacOnly) {
         # Build Redis connection string (SSL enabled, using managed identity)
         $redisConnectionString = "${redisCacheHostName}:${redisCacheSslPort},ssl=True,abortConnect=False"
 
+        # Step 1: Update ingress to ensure port is set correctly
+        Write-Host "   Setting ingress target port to 8080..." -ForegroundColor Gray
+        az containerapp ingress update `
+            --name $containerAppName `
+            --resource-group $ResourceGroupName `
+            --target-port 8080 `
+            --output none 2>&1
+
+        # Step 2: Update container image and environment variables
         # Capture the full error output
         $updateOutput = az containerapp update `
             --name $containerAppName `
             --resource-group $ResourceGroupName `
             --image $actualImage `
-            --ingress external `
-            --target-port 8080 `
             --set-env-vars `
                 ASPNETCORE_ENVIRONMENT=$Environment `
                 "ApplicationInsights__ConnectionString=$appInsightsConnectionString" `
