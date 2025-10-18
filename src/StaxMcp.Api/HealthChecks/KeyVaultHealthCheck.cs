@@ -23,12 +23,17 @@ public class KeyVaultHealthCheck : IHealthCheck
     {
         try
         {
-            // Attempt to retrieve a test secret (or check connectivity without retrieving a specific secret)
-            // For now, we'll just validate that the provider is instantiated
-            // In production, you might check a specific health-check secret
-            await Task.CompletedTask;
-            
-            return HealthCheckResult.Healthy("Key Vault is accessible");
+            // Test connectivity by attempting to retrieve the Stax API key
+            // This validates both Key Vault access and that the required secret exists
+            var apiKey = await _secretProvider.GetSecretAsync("StaxApiKey", cancellationToken);
+
+            if (string.IsNullOrWhiteSpace(apiKey))
+            {
+                _logger.LogWarning("Key Vault health check: StaxApiKey secret is empty or missing");
+                return HealthCheckResult.Degraded("Key Vault is accessible but StaxApiKey secret is empty or missing");
+            }
+
+            return HealthCheckResult.Healthy("Key Vault is accessible and StaxApiKey secret is available");
         }
         catch (Exception ex)
         {

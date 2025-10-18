@@ -202,6 +202,33 @@ graph TB
 - **Docker Secrets**: File-based secrets for local development (not environment variables)
 - **DefaultAzureCredential**: Seamless auth across environments
 
+### Environment Variables and Configuration
+
+The application uses environment variables for configuration, following ASP.NET Core conventions where double underscores (`__`) in environment variable names map to colons (`:`) in configuration keys.
+
+**Required Environment Variables (Azure Deployment)**:
+
+| Environment Variable | Configuration Key | Description | Example |
+|---------------------|-------------------|-------------|---------|
+| `ASPNETCORE_ENVIRONMENT` | N/A | Runtime environment | `Development`, `Production` |
+| `KeyVault__Url` | `KeyVault:Url` | Azure Key Vault endpoint URL | `https://kv-staxmcpdev.vault.azure.net/` |
+| `Redis__ConnectionString` | `Redis:ConnectionString` | Redis connection string (SSL enabled) | `redis-name.redis.azure.net:10000,ssl=True,abortConnect=False` |
+| `ApplicationInsights__ConnectionString` | `ApplicationInsights:ConnectionString` | Application Insights connection string | `InstrumentationKey=...` |
+
+**Authentication Requirements**:
+
+- **Key Vault Access**: Container App's managed identity must have **Key Vault Secrets User** role
+- **Redis Access**: Container App's managed identity must have:
+  - **Redis Cache Contributor** role (RBAC)
+  - **Access policy assignment** with appropriate permissions (for Redis Enterprise with disabled access keys)
+
+**Configuration Notes**:
+
+- All configuration values are set automatically by the `deploy.ps1` script during Azure deployment
+- The application uses DefaultAzureCredential for passwordless authentication to Azure services
+- Redis connection uses managed identity (Entra ID) authentication when Azure Redis endpoints are detected
+- Local development uses Docker secrets (file-based) instead of environment variables
+
 ### Rate Limiting Protection
 
 The application includes comprehensive rate limiting to protect against API abuse:
