@@ -966,10 +966,14 @@ if (-not $AppOnly -and -not $RbacOnly -and -not $SkipImageBuild) {
 
         # Update the container image and environment variables
         # The Stax API key is retrieved by the application at runtime from Key Vault using managed identity
+        # Use unique revision suffix to guarantee new revision creation even with same image tag
+        $revisionSuffix = "deploy-$(Get-Date -Format 'MMddHHmm')"
+
         $ErrorActionPreference = "Continue"
         $updateResult = az containerapp update `
             --name $containerAppName `
             --resource-group $ResourceGroupName `
+            --revision-suffix $revisionSuffix `
             --image $actualImage `
             --set-env-vars `
                 ASPNETCORE_ENVIRONMENT=$Environment `
