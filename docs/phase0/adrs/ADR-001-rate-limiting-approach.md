@@ -88,14 +88,14 @@ The Stax MCP Server must enforce rate limiting to comply with Stax API's limit o
 ### Implementation Details
 
 **Development Environment:**
-`csharp
+
+```csharp
 if (builder.Configuration.GetValue<bool>("RateLimiting:UseDistributed"))
 {
     // Redis-based distributed rate limiting
-    builder.Services.AddStackExchangeRedisCache(options =>
-    {
-        options.Configuration = builder.Configuration.GetConnectionString("Redis");
-    });
+    // Note: IConnectionMultiplexer is registered as singleton with Azure Managed Identity
+    // token authentication (see ADR-006). IDistributedCache is registered as singleton
+    // using that multiplexer (see ADR-004). Rate limiting uses the same infrastructure.
     builder.Services.AddDistributedRateLimiter();
 }
 else
@@ -106,7 +106,7 @@ else
         options.GlobalLimiter = PartitionedRateLimiter.Create<HttpContext, string>(/*...*/);
     });
 }
-`
+```
 
 **Production Configuration:**
 

@@ -94,20 +94,25 @@ The Stax MCP Server queries read-only data from Stax API. Caching can significan
 ### Implementation
 
 ```csharp
-if (builder.Configuration.GetValue<bool>("Cache:UseDistributed"))
-{
-    builder.Services.AddStackExchangeRedisCache(options =>
-    {
-        options.Configuration = builder.Configuration.GetConnectionString("Redis");
-        options.InstanceName = "StaxMcp:";
+// Register IConnectionMultiplexer with Azure Managed Identity token authentication
+builder.Services.AddSingleton<IConnectionMultiplexer>(sp => {
+    var configurationOptions = ConfigurationOptions.Parse(redisConnection);
+    if (isAzureRedis) {
+        var credential = new DefaultAzureCredential();
+        configurationOptions.ConfigureForAzureWithTokenCredentialAsync(credential)
+            .GetAwaiter().GetResult();
+    }
+    return ConnectionMultiplexer.Connect(configurationOptions);
+});
+
+// Configure distributed cache to use the token-authenticated connection
+builder.Services.AddSingleton<IDistributedCache>(sp => {
+    var multiplexer = sp.GetRequiredService<IConnectionMultiplexer>();
+    return new RedisCache(new RedisCacheOptions {
+        ConnectionMultiplexerFactory = () => Task.FromResult(multiplexer),
+        InstanceName = "StaxMcp:"
     });
-    builder.Services.AddSingleton<IResponseCache, DistributedResponseCache>();
-}
-else
-{
-    builder.Services.AddMemoryCache();
-    builder.Services.AddSingleton<IResponseCache, MemoryResponseCache>();
-}
+});
 ```
 
 ## Consequences

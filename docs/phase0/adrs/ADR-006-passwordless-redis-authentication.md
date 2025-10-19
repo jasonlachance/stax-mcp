@@ -110,8 +110,23 @@ We will implement **passwordless Redis authentication** using Azure Cache for Re
 2. **Application Code**: Implement Azure.Identity integration with StackExchange.Redis:
 
    ```csharp
-   var configurationOptions = ConfigurationOptions.Parse(connectionString);
-   configurationOptions.ConfigureForAzure(new DefaultAzureCredential());
+   // Register IConnectionMultiplexer with token authentication
+   builder.Services.AddSingleton<IConnectionMultiplexer>(sp => {
+       var configurationOptions = ConfigurationOptions.Parse(connectionString);
+       var credential = new DefaultAzureCredential();
+       configurationOptions.ConfigureForAzureWithTokenCredentialAsync(credential)
+           .GetAwaiter().GetResult();
+       return ConnectionMultiplexer.Connect(configurationOptions);
+   });
+
+   // Configure distributed cache to use the token-authenticated connection
+   builder.Services.AddSingleton<IDistributedCache>(sp => {
+       var multiplexer = sp.GetRequiredService<IConnectionMultiplexer>();
+       return new RedisCache(new RedisCacheOptions {
+           ConnectionMultiplexerFactory = () => Task.FromResult(multiplexer),
+           InstanceName = "StaxMcp:"
+       });
+   });
    ```
 
 3. **Local Development**: Use Docker Compose with local Redis (no authentication) or Docker secrets for simulation
@@ -193,11 +208,12 @@ We will implement **passwordless Redis authentication** using Azure Cache for Re
 
 ### Phase 2: Application Code Update (Completed)
 
-- [x] Add Azure.Identity NuGet package
+- [x] Add Azure.Identity NuGet package (Microsoft.Azure.StackExchangeRedis)
 - [x] Update Redis configuration to use `DefaultAzureCredential`
-- [x] Implement `ConfigureForAzure()` with Azure endpoint detection
-- [ ] Test managed identity authentication locally (using Azure CLI credentials)
-- [ ] Validate production deployment with managed identity
+- [x] Implement `ConfigureForAzureWithTokenCredentialAsync()` with Azure endpoint detection
+- [x] Configure distributed cache to use singleton pattern with token-authenticated connection
+- [x] Test managed identity authentication in Azure Container Apps
+- [x] Validate production deployment with managed identity (October 19, 2025)
 
 ### Phase 3: Documentation (Completed)
 
