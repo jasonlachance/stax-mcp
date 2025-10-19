@@ -142,7 +142,7 @@ public class StaxApiClient : IStaxApiClient
             try
             {
                 var cleanContent = FixStaxJsonInconsistencies(content);
-                var result = JsonSerializer.Deserialize<T>(cleanContent, _jsonOptions);
+                var result = JsonSerializer.Deserialize<T>(cleanContent, _jsonOptions)
                     ?? throw new InvalidOperationException("Deserialization returned null");
 
                 activity?.SetStatus(ActivityStatusCode.Ok);
