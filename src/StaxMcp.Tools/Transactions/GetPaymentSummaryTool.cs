@@ -208,7 +208,7 @@ public sealed class GetPaymentSummaryTool
             };
 
             var response = await _apiClient.GetAsync<TransactionListResponse>(
-                "/transactions", queryParams);
+                "/transaction", queryParams);
 
             if (response?.Data != null)
             {

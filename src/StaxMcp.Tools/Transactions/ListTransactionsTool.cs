@@ -96,7 +96,7 @@ public sealed class ListTransactionsTool
 
             // Fetch from API
             var response = await _staxApiClient.GetAsync<TransactionListResponse>(
-                "/transactions",
+                "/transaction",
                 queryParams,
                 cancellationToken);
 
