@@ -96,7 +96,7 @@ public class StaxApiClient : IStaxApiClient
             // Deserialize successful response
             var content = await response.Content.ReadAsStringAsync(cancellationToken);
             var result = JsonSerializer.Deserialize<T>(content, _jsonOptions)
-                ?? throw new InvalidOperationException("Failed to deserialize response");
+                ?? throw new InvalidOperationException("Failed to deserialize response: " + content);
 
             activity?.SetStatus(ActivityStatusCode.Ok);
             _logger.LogDebug(
