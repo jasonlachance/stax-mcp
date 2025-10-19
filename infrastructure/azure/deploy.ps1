@@ -932,6 +932,8 @@ if (-not $AppOnly -and -not $RbacOnly -and -not $SkipImageBuild) {
     Write-Status "Updating Container App to: $actualImage"
 
     # Build Redis connection string
+    # For Redis Enterprise with managed identity, the connection string should NOT include credentials
+    # The application uses ConfigureForAzureWithTokenCredentialAsync to authenticate via managed identity
     $redisConnectionString = "${redisCacheHostName}:${redisCacheSslPort},ssl=True,abortConnect=False"
 
     # Wait for RBAC propagation before attempting update
