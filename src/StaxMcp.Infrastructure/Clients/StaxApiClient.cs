@@ -1,6 +1,7 @@
 ﻿using System.Diagnostics;
 using System.Net.Http.Headers;
 using System.Text.Json;
+using System.Text.RegularExpressions;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
 using StaxMcp.Core.Configuration;
@@ -57,6 +58,48 @@ public class StaxApiClient : IStaxApiClient
         return await GetAsync<T>(endpoint, new Dictionary<string, string>(), cancellationToken);
     }
 
+    private string? FixStaxJsonInconsistencies(string? rawText)
+    {
+        if (rawText == null) return null;
+
+         // Handle inconsistencies in how Stax returns JSON-serialized data
+        rawText = rawText.Replace("\"options\":[]", "\"options\": null");
+        rawText = rawText.Replace("\"meta\":[]", "\"meta\": null");
+        rawText = rawText.Replace("\"payment_meta\":[]", "\"payment_meta\": null");
+        rawText = rawText.Replace("\"gravatar\":false", "\"gravatar\": \"\"");
+        rawText = rawText.Replace("\"tags\":{}", "\"tags\": []");
+        rawText = rawText.Replace("\"nmi\":[]", "\"nmi\": null");
+
+        // Convert JSON-serialized strings to numbers
+        string pattern = "(?<=\"[a-zA-Z]+\":\\s*\"-+)^\\d+(\\.\\d+)(?=\")";
+        rawText = Regex.Replace(rawText, pattern, match => match.Value.Replace("\"", String.Empty));
+        var regex = new Regex("(?<=\"(price|quantity)\":\\s*)\"\\-?[$0-9,.]+\\s*\"");
+        rawText = regex.Replace(rawText, match => match.Value.Replace("\"", String.Empty));
+        regex = new Regex("(?<=\"(price|quantity)\":\\s*)\\-?\\.\\d+\\s*"); // Fix decimals written as ".1" instead of "0.1"
+        rawText = regex.Replace(rawText, match => { return Decimal.Parse(match.Value).ToString(); });
+        regex = new Regex("(?<=\"(price|quantity)\":)\"\"");
+        rawText = regex.Replace(rawText, match => match.Value.Replace("\"\"", "0"));
+
+        // Convert JSON-serialized numbers to strings
+        string quotedCapture = "\"$&\"";
+        pattern = @"(?<=""id"":)\s*\d+";
+        rawText = Regex.Replace(rawText, pattern, quotedCapture);
+        pattern = @"(?<=""token"":)\s*\d+";
+        rawText = Regex.Replace(rawText, pattern, quotedCapture);
+        pattern = @"(?<=""AuthCode"":)\s*\d+";
+        rawText = Regex.Replace(rawText, pattern, quotedCapture);
+
+        // Clean up trailing dots
+        var dotRegEx = new Regex("\\.[,}]");
+        rawText = dotRegEx.Replace(rawText, match => match.Value.Replace(".", String.Empty));
+
+        // More cleanup
+        rawText = rawText.Replace("\"gateway_specific_response_fields\":[]", "\"gateway_specific_response_fields\": null"); // Handle model-breaking response from Stax
+        rawText = rawText.Replace(":\" 1\"", ":1");
+
+        return rawText;
+    }
+
     public async Task<T> GetAsync<T>(
         string endpoint,
         IDictionary<string, string> queryParams,
@@ -98,7 +141,8 @@ public class StaxApiClient : IStaxApiClient
 
             try
             {
-                var result = JsonSerializer.Deserialize<T>(content, _jsonOptions)
+                var cleanContent = FixStaxJsonInconsistencies(content);
+                var result = JsonSerializer.Deserialize<T>(cleanContent, _jsonOptions);
                     ?? throw new InvalidOperationException("Deserialization returned null");
 
                 activity?.SetStatus(ActivityStatusCode.Ok);
