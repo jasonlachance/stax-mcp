@@ -151,15 +151,17 @@ if (!string.IsNullOrWhiteSpace(redisConnection))
         return ConnectionMultiplexer.Connect(configurationOptions);
     });
 
-    // Configure distributed cache using the connection multiplexer (which has token auth configured)
-    builder.Services.AddStackExchangeRedisCache(options =>
+    // Configure distributed cache to use the shared connection multiplexer
+    // Note: We can't use ConnectionMultiplexerFactory here because it doesn't have access to DI
+    // Instead, we'll configure it after building the service provider
+    builder.Services.AddSingleton<Microsoft.Extensions.Caching.Distributed.IDistributedCache>(sp =>
     {
-        options.ConnectionMultiplexerFactory = async () =>
+        var multiplexer = sp.GetRequiredService<IConnectionMultiplexer>();
+        return new Microsoft.Extensions.Caching.StackExchangeRedis.RedisCache(new Microsoft.Extensions.Caching.StackExchangeRedis.RedisCacheOptions
         {
-            var sp = builder.Services.BuildServiceProvider();
-            return sp.GetRequiredService<IConnectionMultiplexer>();
-        };
-        options.InstanceName = "StaxMcp:";
+            ConnectionMultiplexerFactory = () => Task.FromResult(multiplexer),
+            InstanceName = "StaxMcp:"
+        });
     });
 
     // Configure distributed rate limiting (requires Redis)
