@@ -79,9 +79,10 @@ public class StaxApiClient : IStaxApiClient
                 "Executing GET request to Stax API: {Url}",
                 requestUrl);
 
-            // Create request with authorization header
+            // Create request with authorization and accept headers
             using var request = new HttpRequestMessage(HttpMethod.Get, requestUrl);
             request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", _cachedApiKey);
+            request.Headers.Accept.Add(new MediaTypeWithQualityHeaderValue("application/json"));
 
             // Execute GET request
             var response = await _httpClient.SendAsync(request, cancellationToken);
