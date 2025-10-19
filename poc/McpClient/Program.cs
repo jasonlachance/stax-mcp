@@ -5,7 +5,7 @@ Console.WriteLine("=== MCP Server End-to-End Testing ===\n");
 
 // Configure endpoint - use environment variable or default to Azure deployment
 var baseUrl = Environment.GetEnvironmentVariable("MCP_SERVER_URL")
-    ?? "https://stax-mcp-dev-app.orangepond-76c4704e.westus3.azurecontainerapps.io";
+    ?? "https://stax-mcp-dev-app.jollytree-6515512d.westus3.azurecontainerapps.io";
 
 Console.WriteLine($"Testing endpoint: {baseUrl}\n");
 

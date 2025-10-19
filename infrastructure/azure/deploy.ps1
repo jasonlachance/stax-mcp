@@ -754,6 +754,49 @@ $deploymentState.RbacConfigured = $true
 Write-Status "Role assignments created successfully" -Type Success
 
 # =============================================================================
+# STEP 5.4: REDIS ENTERPRISE ACCESS POLICY
+# =============================================================================
+
+Write-Status "Configuring Redis Enterprise Access Policy" -Type Section
+
+# Assign Redis access policy for managed identity authentication
+Invoke-WithRetry -OperationName "Redis Access Policy Assignment" -ScriptBlock {
+    # Check if access policy assignment already exists
+    $existingAssignment = az redisenterprise database access-policy-assignment list `
+        --cluster-name $redisCacheName `
+        --database-name "default" `
+        --resource-group $ResourceGroupName `
+        --query "[?user.objectId=='$containerAppPrincipalId'].name" `
+        --output tsv 2>$null
+
+    if ($existingAssignment) {
+        Write-Status "Redis access policy already assigned to managed identity" -Type Info
+        return
+    }
+
+    # Create access policy assignment
+    Write-Status "Assigning Redis 'default' access policy to managed identity..." -Type Info
+
+    # Generate unique assignment name (alphanumeric only, max 60 chars)
+    $assignmentName = "staxmcp$($Environment)access"
+
+    az redisenterprise database access-policy-assignment create `
+        --name $assignmentName `
+        --access-policy-name "default" `
+        --cluster-name $redisCacheName `
+        --database-name "default" `
+        --resource-group $ResourceGroupName `
+        --object-id $containerAppPrincipalId `
+        --output table 2>&1 | Out-Null
+
+    if ($LASTEXITCODE -ne 0) {
+        throw "Failed to assign Redis access policy"
+    }
+
+    Write-Status "Redis access policy assigned successfully" -Type Success
+}
+
+# =============================================================================
 # STEP 5.5: VALIDATE KEY VAULT SECRETS
 # =============================================================================
 
