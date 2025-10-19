@@ -108,13 +108,7 @@ builder.Services.AddMemoryCache(options =>
 var redisConnection = builder.Configuration["Redis:ConnectionString"];
 if (!string.IsNullOrWhiteSpace(redisConnection))
 {
-    builder.Services.AddStackExchangeRedisCache(options =>
-    {
-        options.Configuration = redisConnection;
-        options.InstanceName = "StaxMcp:";
-    });
-
-    // Register Redis connection for rate limiting
+    // Register Redis connection FIRST (needed by distributed cache)
     builder.Services.AddSingleton<IConnectionMultiplexer>(sp =>
     {
         var logger = sp.GetRequiredService<ILogger<Program>>();
@@ -155,6 +149,17 @@ if (!string.IsNullOrWhiteSpace(redisConnection))
         }
 
         return ConnectionMultiplexer.Connect(configurationOptions);
+    });
+
+    // Configure distributed cache using the connection multiplexer (which has token auth configured)
+    builder.Services.AddStackExchangeRedisCache(options =>
+    {
+        options.ConnectionMultiplexerFactory = async () =>
+        {
+            var sp = builder.Services.BuildServiceProvider();
+            return sp.GetRequiredService<IConnectionMultiplexer>();
+        };
+        options.InstanceName = "StaxMcp:";
     });
 
     // Configure distributed rate limiting (requires Redis)
