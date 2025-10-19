@@ -205,21 +205,7 @@ if (!string.IsNullOrWhiteSpace(keyVaultUrl))
 // This ensures the health check uses the same connection with managed identity configured
 if (!string.IsNullOrWhiteSpace(redisConnection))
 {
-    healthChecksBuilder.AddCheck("redis", sp =>
-    {
-        try
-        {
-            var connectionMultiplexer = sp.GetRequiredService<IConnectionMultiplexer>();
-            // Try to ping Redis to verify connection
-            var db = connectionMultiplexer.GetDatabase();
-            db.Ping();
-            return HealthCheckResult.Healthy("Redis connection is healthy");
-        }
-        catch (Exception ex)
-        {
-            return HealthCheckResult.Unhealthy("Redis connection failed", ex);
-        }
-    }, tags: new[] { "ready" }, timeout: TimeSpan.FromSeconds(15));
+    healthChecksBuilder.AddCheck<RedisHealthCheck>("redis", tags: new[] { "ready" }, timeout: TimeSpan.FromSeconds(15));
 }
 
 // Configure MCP Server
