@@ -68,7 +68,7 @@ public class StaxApiClient : IStaxApiClient
 
         try
         {
-            // Ensure API key is available and set as bearer token
+            // Ensure API key is available
             await EnsureAuthenticationAsync(cancellationToken);
 
             // Build request URL with query parameters
@@ -79,8 +79,12 @@ public class StaxApiClient : IStaxApiClient
                 "Executing GET request to Stax API: {Url}",
                 requestUrl);
 
+            // Create request with authorization header
+            using var request = new HttpRequestMessage(HttpMethod.Get, requestUrl);
+            request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", _cachedApiKey);
+
             // Execute GET request
-            var response = await _httpClient.GetAsync(requestUrl, cancellationToken);
+            var response = await _httpClient.SendAsync(request, cancellationToken);
 
             // Handle response
             if (!response.IsSuccessStatusCode)
@@ -144,11 +148,7 @@ public class StaxApiClient : IStaxApiClient
             // Cache for 1 hour
             _apiKeyExpiration = DateTime.UtcNow.AddHours(1);
 
-            // Set bearer token authentication header
-            _httpClient.DefaultRequestHeaders.Authorization =
-                new AuthenticationHeaderValue("Bearer", _cachedApiKey);
-
-            _logger.LogInformation("Successfully configured bearer token authentication");
+            _logger.LogInformation("Successfully cached API key for bearer token authentication");
         }
         finally
         {

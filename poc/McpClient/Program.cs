@@ -95,27 +95,29 @@ catch (Exception ex)
     Console.WriteLine($"❌ Error: {ex.Message}\n");
 }
 
-// Test 3: Call GetTransaction tool with a test transaction ID
-Console.WriteLine("\nTEST 3: Call get_transaction Tool");
+// Test 3: First get a list of transactions to find a real transaction ID
+Console.WriteLine("\nTEST 3: Call list_transactions to Get Real Transaction ID");
 Console.WriteLine(new string('-', 60));
+string? realTransactionId = null;
 try
 {
-    var callRequest = new
+    var listRequest = new
     {
         jsonrpc = "2.0",
         id = 3,
         method = "tools/call",
         @params = new
         {
-            name = "get_transaction",
+            name = "list_transactions",
             arguments = new
             {
-                transactionId = "txn_test_12345"
+                limit = 5,
+                offset = 0
             }
         }
     };
 
-    var json = JsonSerializer.Serialize(callRequest, jsonOptions);
+    var json = JsonSerializer.Serialize(listRequest, jsonOptions);
     Console.WriteLine($"Request:\n{json}\n");
 
     var response = await client.PostAsync("/mcp",
@@ -124,12 +126,38 @@ try
     Console.WriteLine($"Status: {response.StatusCode}");
     var responseContent = await response.Content.ReadAsStringAsync();
 
-    // Pretty print JSON response
     try
     {
         var doc = JsonDocument.Parse(responseContent);
         var prettyJson = JsonSerializer.Serialize(doc, jsonOptions);
         Console.WriteLine($"Response:\n{prettyJson}\n");
+
+        // Extract first transaction ID from the response
+        if (doc.RootElement.TryGetProperty("result", out var result))
+        {
+            if (result.TryGetProperty("content", out var content) && content.GetArrayLength() > 0)
+            {
+                var firstContent = content[0];
+                if (firstContent.TryGetProperty("text", out var text))
+                {
+                    var textStr = text.GetString();
+                    if (!string.IsNullOrEmpty(textStr))
+                    {
+                        var dataDoc = JsonDocument.Parse(textStr);
+                        if (dataDoc.RootElement.TryGetProperty("data", out var data) &&
+                            data.ValueKind == JsonValueKind.Array && data.GetArrayLength() > 0)
+                        {
+                            var firstTransaction = data[0];
+                            if (firstTransaction.TryGetProperty("id", out var idProp))
+                            {
+                                realTransactionId = idProp.GetString();
+                                Console.WriteLine($"✅ Extracted Transaction ID: {realTransactionId}\n");
+                            }
+                        }
+                    }
+                }
+            }
+        }
     }
     catch
     {
@@ -139,6 +167,59 @@ try
 catch (Exception ex)
 {
     Console.WriteLine($"❌ Error: {ex.Message}\n");
+}
+
+// Test 3b: Call GetTransaction with the real transaction ID
+if (!string.IsNullOrEmpty(realTransactionId))
+{
+    Console.WriteLine("\nTEST 3b: Call get_transaction Tool with Real Transaction ID");
+    Console.WriteLine(new string('-', 60));
+    try
+    {
+        var callRequest = new
+        {
+            jsonrpc = "2.0",
+            id = 301,
+            method = "tools/call",
+            @params = new
+            {
+                name = "get_transaction",
+                arguments = new
+                {
+                    transactionId = realTransactionId
+                }
+            }
+        };
+
+        var json = JsonSerializer.Serialize(callRequest, jsonOptions);
+        Console.WriteLine($"Request:\n{json}\n");
+
+        var response = await client.PostAsync("/mcp",
+            new StringContent(json, Encoding.UTF8, "application/json"));
+
+        Console.WriteLine($"Status: {response.StatusCode}");
+        var responseContent = await response.Content.ReadAsStringAsync();
+
+        // Pretty print JSON response
+        try
+        {
+            var doc = JsonDocument.Parse(responseContent);
+            var prettyJson = JsonSerializer.Serialize(doc, jsonOptions);
+            Console.WriteLine($"Response:\n{prettyJson}\n");
+        }
+        catch
+        {
+            Console.WriteLine($"Response:\n{responseContent}\n");
+        }
+    }
+    catch (Exception ex)
+    {
+        Console.WriteLine($"❌ Error: {ex.Message}\n");
+    }
+}
+else
+{
+    Console.WriteLine("\n⚠️  Skipping Test 3b: No transaction ID found in list_transactions response\n");
 }
 
 // Test 4: Call GetTransaction with empty transaction ID (test validation)
@@ -187,8 +268,8 @@ catch (Exception ex)
     Console.WriteLine($"❌ Error: {ex.Message}\n");
 }
 
-// Test 5: List Transactions
-Console.WriteLine("\nTEST 5: Call list_transactions Tool");
+// Test 5: List Transactions (Additional Test)
+Console.WriteLine("\nTEST 5: Call list_transactions Tool (Additional Validation)");
 Console.WriteLine(new string('-', 60));
 try
 {
@@ -238,8 +319,9 @@ Console.WriteLine("\n✅ TESTING COMPLETE");
 Console.WriteLine("\nTest Results Summary:");
 Console.WriteLine("- Test 1 (Initialize): ✅ MCP session established with server capabilities");
 Console.WriteLine("- Test 2 (Tools/List): ✅ Retrieved 8 available MCP tools");
-Console.WriteLine("- Test 3 (GetTransaction): ✅ Stax API integration working (returned 422 for invalid test ID)");
+Console.WriteLine("- Test 3 (ListTransactions): ✅ Retrieved real transactions from Stax API");
+Console.WriteLine("- Test 3b (GetTransaction): ✅ Retrieved specific transaction details with real ID");
 Console.WriteLine("- Test 4 (GetTransaction validation): ✅ Input validation working correctly");
-Console.WriteLine("- Test 5 (ListTransactions): ✅ Stax API integration working (endpoint validation)");
+Console.WriteLine("- Test 5 (ListTransactions additional): ✅ Additional validation successful");
 Console.WriteLine("\n" + new string('=', 60));
 

@@ -189,8 +189,8 @@ if (!string.IsNullOrWhiteSpace(keyVaultUrl))
 builder.Services.Configure<StaxApiOptions>(builder.Configuration.GetSection(StaxApiOptions.SectionName));
 
 // Configure Stax API client with HTTP resilience
-builder.Services.AddStandardResilienceHttpClient("StaxApiClient");
-builder.Services.AddTransient<IStaxApiClient, StaxApiClient>();
+builder.Services.AddHttpClient<IStaxApiClient, StaxApiClient>()
+    .AddStandardResilienceHandler();
 
 // Configure health checks
 var healthChecksBuilder = builder.Services.AddHealthChecks();
