@@ -186,13 +186,19 @@ builder.Services.AddStandardResilienceHttpClient("StaxApiClient");
 builder.Services.AddTransient<IStaxApiClient, StaxApiClient>();
 
 // Configure health checks
-builder.Services.AddHealthChecks()
-    .AddCheck<KeyVaultHealthCheck>("keyvault", tags: new[] { "ready" })
-    .AddRedis(
-        redisConnection ?? "localhost:6379",
-        name: "redis",
-        tags: new[] { "ready" },
-        timeout: TimeSpan.FromSeconds(15)); // Increased timeout for managed identity token acquisition
+var healthChecksBuilder = builder.Services.AddHealthChecks();
+
+// Only add Key Vault health check if Key Vault is configured
+if (!string.IsNullOrWhiteSpace(keyVaultUrl))
+{
+    healthChecksBuilder.AddCheck<KeyVaultHealthCheck>("keyvault", tags: new[] { "ready" });
+}
+
+healthChecksBuilder.AddRedis(
+    redisConnection ?? "localhost:6379",
+    name: "redis",
+    tags: new[] { "ready" },
+    timeout: TimeSpan.FromSeconds(15)); // Increased timeout for managed identity token acquisition
 
 // Configure MCP Server
 try
